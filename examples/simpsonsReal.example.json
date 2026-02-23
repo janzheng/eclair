@@ -1,0 +1,10 @@
+{
+  "id": "simpsonsReal",
+  "name": "Simpsons",
+  "icon": "lucide:tv",
+  "description": "IMDB ratings (real data)",
+  "type": "code",
+  "category": "Real Data",
+  "order": 12,
+  "code": "// Simpsons Episode Ratings - Real IMDB Data\nconst response = await fetch('https://static.observableusercontent.com/files/f0aaa8353b80ce8d9261a3fcf5c489f90c4c0c9a4f9f76e3d220d21f181daa69c2d3517e520633540ea763d08abce81b99089f5611b55ba1ffc7f2be4005f70c');\nconst text = await response.text();\nconst simpsons = d3.csvParse(text, d3.autoType);\n\nreturn Plot.plot({\n  width: 800,\n  height: 600,\n  padding: 0,\n  grid: true,\n  x: { axis: \"top\", label: \"Season\" },\n  y: { label: \"Episode\" },\n  color: { type: \"linear\", scheme: \"PiYG\", legend: true, label: \"IMDB Rating\" },\n  marks: [\n    Plot.cell(simpsons, { x: \"season\", y: \"number_in_season\", fill: \"imdb_rating\", inset: 0.5 }),\n    Plot.text(simpsons, { x: \"season\", y: \"number_in_season\", text: d => d.imdb_rating?.toFixed(1), fill: \"black\", title: \"title\" })\n  ]\n});"
+}

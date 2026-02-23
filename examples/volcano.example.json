@@ -1,0 +1,10 @@
+{
+  "id": "volcano",
+  "name": "Volcano",
+  "icon": "lucide:scatter-chart",
+  "description": "Protein expression volcano plot",
+  "type": "code",
+  "category": "Science",
+  "order": 20,
+  "code": "// Protein Expression Volcano Plot\n// Dynamically loads proteomics data from /data/volcano.json\nconst response = await fetch('/data/volcano.json');\nconst data = await response.json();\n\n// Calculate max values for symmetric axes\nconst maxValue = Math.max(\n  Math.max(...data.map(d => d.x)),\n  Math.abs(Math.min(...data.map(d => d.x)))\n);\nconst maxYValue = Math.ceil(Math.max(...data.map(d => d.y)));\n\nconst plot = Plot.plot({\n  width: 700,\n  height: 500,\n  margin: 50,\n  grid: true,\n  x: {\n    domain: [-maxValue, maxValue],\n    label: \"log2 Fold Change\",\n    nice: true\n  },\n  y: {\n    domain: [0, maxYValue],\n    label: \"-log10(pValue)\",\n    nice: true\n  },\n  color: {\n    type: \"diverging\",\n    scheme: \"BuRd\",\n    domain: [-maxValue, maxValue],\n    legend: true\n  },\n  marks: [\n    Plot.ruleX([0]),\n    Plot.text(\n      [\n        {x: -maxValue/2, y: maxYValue, text: \"Down Regulated\"},\n        {x: maxValue/2, y: maxYValue, text: \"Up Regulated\"}\n      ],\n      { x: \"x\", y: \"y\", text: \"text\", fontSize: 14, dy: -10 }\n    ),\n    Plot.dot(data, {\n      x: \"x\",\n      y: \"y\",\n      stroke: \"x\",\n      fill: \"x\",\n      opacity: 0.7,\n      r: 3,\n      tip: true,\n      title: d => d.L + \" | -log10(pValue): \" + d.y.toFixed(2) + \" | log2FC: \" + d.x.toFixed(2)\n    })\n  ]\n});\n\nreturn htl.html`<div>\n  <h2 style=\"margin-bottom: 10px; font-size: 18px; font-weight: bold;\">Protein Expression Volcano Plot</h2>\n  ${plot}\n  <p style=\"margin-top: 5px; font-size: 12px; color: #666;\">${data.length} proteins</p>\n</div>`;"
+}

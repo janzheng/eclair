@@ -1,0 +1,10 @@
+{
+  "id": "pulsarChart",
+  "name": "Pulsar",
+  "icon": "lucide:radio",
+  "description": "CP 1919 pulsar signal ridgeline",
+  "type": "code",
+  "category": "Advanced",
+  "order": 38,
+  "code": "// CP 1919 Pulsar Signal - Ridgeline Plot\n// The iconic pulsar visualization from Joy Division's Unknown Pleasures album cover\n// Data: Radio signal from pulsar CP 1919 (first pulsar discovered, 1967)\n\n// Load pulsar data - each row is one rotation period\nconst response = await fetch('/data/pulsar.csv');\nconst csvText = await response.text();\n\n// Parse CSV - each row contains signal intensity values over time\nconst rows = csvText.trim().split('\\n');\nconst pulsarRaw = rows.map(row => row.split(',').map(Number));\n\n// Transform to [x, y, z] format for faceted line plot\n// x = time position (scaled to ms), y = signal amplitude, z = rotation number\nconst pulsar = pulsarRaw.flatMap((Y, z) =>\n  Y.map((y, x) => [x * 92 / 299, y, z])\n);\n\n// Calculate y domain - divide by 16 for better stacking\nconst yMax = d3.max(pulsar, ([, y]) => y) / 16;\n\nconst chart = Plot.plot({\n  height: 760,\n  marginTop: 30,\n  width: 700,\n  axis: null,\n  style: {\n    background: '#111'\n  },\n  x: { axis: 'bottom', label: 'Time (ms) \u2192', labelAnchor: 'right' },\n  y: { domain: [0, yMax] },\n  marks: [\n    Plot.lineY(pulsar, {\n      x: '0',\n      y: '1',\n      fy: '2',\n      fill: '#111',\n      stroke: 'white',\n      strokeWidth: 1\n    })\n  ]\n});\n\nreturn htl.html`<div style=\"font-family: system-ui, sans-serif; background: #111; padding: 20px; border-radius: 8px;\">\n  <h2 style=\"margin: 0 0 10px 0; font-size: 18px; font-weight: 600; color: #fff;\">CP 1919 Pulsar Signal</h2>\n  <p style=\"margin: 0 0 15px 0; font-size: 12px; color: #888;\">\n    Radio signal from the first discovered pulsar \u2022 Each line is one rotation period (~1.337 seconds)\n  </p>\n  ${chart}\n  <p style=\"margin: 10px 0 0 0; font-size: 11px; color: #666;\">\n    Made famous by Joy Division's Unknown Pleasures (1979). Uses fy faceting to stack 80 signal traces vertically.\n  </p>\n</div>`;"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "markdownDemo",
+  "name": "Markdown",
+  "icon": "lucide:file-text",
+  "description": "Rich markdown rendering",
+  "type": "code",
+  "category": "Libraries",
+  "order": 79,
+  "code": "// Markdown Rendering - Rich Text\n// Render markdown with tables and formatting\nconst md = await celine.library.md();\n\nconst elements = [\n  { symbol: \"Co\", name: \"Cobalt\", number: 27 },\n  { symbol: \"Cu\", name: \"Copper\", number: 29 },\n  { symbol: \"Sn\", name: \"Tin\", number: 50 },\n  { symbol: \"Pb\", name: \"Lead\", number: 82 }\n];\n\nreturn md`\n## Periodic Table Elements\n\n| Name | Symbol | Atomic Number |\n|------|--------|---------------|\n${elements.map(e => `| ${e.name} | ${e.symbol} | ${e.number} |`).join('\\n')}\n\n> These are some common elements used in electronics and metallurgy.\n`;"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "publicApiUsers",
+  "name": "Users API",
+  "icon": "lucide:users",
+  "description": "JSONPlaceholder users",
+  "type": "code",
+  "category": "Smart Output",
+  "order": 96,
+  "code": "// Fetch Users from JSONPlaceholder API\n// Returns 10 users with detailed info\n\nconst response = await fetch('https://jsonplaceholder.typicode.com/users');\nconst users = await response.json();\n\n// Flatten nested address for better table display\nconst flatUsers = users.map(u => ({\n  id: u.id,\n  name: u.name,\n  username: u.username,\n  email: u.email,\n  phone: u.phone,\n  website: u.website,\n  company: u.company.name,\n  city: u.address.city\n}));\n\nreturn flatUsers;"
+}

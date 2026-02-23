@@ -1,0 +1,10 @@
+{
+  "id": "dataTableInline",
+  "name": "Inline Table",
+  "icon": "lucide:table-2",
+  "description": "Table from inline data",
+  "type": "code",
+  "category": "Smart Output",
+  "order": 91,
+  "code": "// Data Table - Inline Data\n// You can also create data tables with inline data arrays\n\nconst products = [\n  { id: 1, name: \"Laptop Pro\", category: \"Electronics\", price: 1299.99, stock: 45, rating: 4.8 },\n  { id: 2, name: \"Wireless Mouse\", category: \"Electronics\", price: 29.99, stock: 150, rating: 4.5 },\n  { id: 3, name: \"Standing Desk\", category: \"Furniture\", price: 549.00, stock: 23, rating: 4.7 },\n  { id: 4, name: \"Monitor 27 inch\", category: \"Electronics\", price: 399.99, stock: 67, rating: 4.6 },\n  { id: 5, name: \"Ergonomic Chair\", category: \"Furniture\", price: 349.00, stock: 34, rating: 4.4 },\n  { id: 6, name: \"Keyboard Mechanical\", category: \"Electronics\", price: 149.99, stock: 89, rating: 4.9 },\n  { id: 7, name: \"Webcam HD\", category: \"Electronics\", price: 79.99, stock: 112, rating: 4.3 },\n  { id: 8, name: \"Desk Lamp\", category: \"Furniture\", price: 45.00, stock: 78, rating: 4.2 },\n  { id: 9, name: \"USB Hub\", category: \"Electronics\", price: 34.99, stock: 200, rating: 4.1 },\n  { id: 10, name: \"Bookshelf\", category: \"Furniture\", price: 129.00, stock: 15, rating: 4.5 }\n];\n\n// Try searching for \"Electronics\" or sorting by price!\nreturn products;"
+}

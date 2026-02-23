@@ -1,0 +1,10 @@
+{
+  "id": "trafficHeatmap",
+  "name": "Traffic",
+  "icon": "lucide:car",
+  "description": "Highway traffic sorted",
+  "type": "code",
+  "category": "Real Data",
+  "order": 13,
+  "code": "// Highway Traffic Heatmap - Sorted by Median\nconst response = await fetch('https://static.observableusercontent.com/files/609a91fa3908394198a9b2592b8432a798332e9a140a8d5f9c864615e3f18b2e822badadc579c06b394bb1396a20f064d72123b718354b829978b2d4782bd5c9');\nconst text = await response.text();\n\n// Parse CSV\nconst lines = text.trim().split('\\n');\nconst headers = lines[0].split(',');\nconst traffic = lines.slice(1).map(line => {\n  const values = line.split(',');\n  const obj = {};\n  headers.forEach((h, i) => {\n    if (h === 'date') obj[h] = new Date(values[i]);\n    else obj[h] = isNaN(parseFloat(values[i])) ? values[i] : parseFloat(values[i]);\n  });\n  return obj;\n}).filter(d => d.date && d.vehicles);\n\nreturn Plot.plot({\n  marginLeft: 120,\n  padding: 0,\n  y: { label: null },\n  color: { legend: true, zero: true },\n  marks: [\n    Plot.cell(\n      traffic,\n      Plot.group(\n        { fill: \"median\" },\n        {\n          x: d => d.date.getUTCHours(),\n          y: \"location\",\n          fill: \"vehicles\",\n          inset: 0.5,\n          sort: { y: \"fill\" }\n        }\n      )\n    )\n  ]\n});"
+}

@@ -1,0 +1,15 @@
+{
+  "names": ["Rock", "Paper", "Scissors", "Lizard", "Wand"],
+  "links": [
+    {"source": "Rock", "target": "Scissors", "value": 3},
+    {"source": "Rock", "target": "Lizard", "value": 2},
+    {"source": "Paper", "target": "Rock", "value": 3},
+    {"source": "Paper", "target": "Wand", "value": 2},
+    {"source": "Scissors", "target": "Paper", "value": 3},
+    {"source": "Scissors", "target": "Lizard", "value": 2},
+    {"source": "Lizard", "target": "Paper", "value": 2},
+    {"source": "Lizard", "target": "Wand", "value": 3},
+    {"source": "Wand", "target": "Rock", "value": 2},
+    {"source": "Wand", "target": "Scissors", "value": 3}
+  ]
+}

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- @include partials/head.html -->
+<!-- @include partials/styles.html -->
+</head>
+<body class="bg-gray-50">
+
+<div id="app" x-data="notebookApp()">
+  <div
+    class="sidebar-provider"
+    :data-state="sidebarOpen ? 'open' : 'closed'"
+    @keydown.escape.window="isMobile && sidebarOpen && (sidebarOpen = false)"
+  >
+    <!-- Sidebar -->
+<!-- @include partials/sidebar/index.html -->
+
+    <!-- Overlay for mobile -->
+    <div class="sidebar-overlay" @click="sidebarOpen = false"></div>
+
+    <!-- Main Content -->
+    <main class="sidebar-inset">
+<!-- @include partials/main/content.html -->
+
+      <!-- Right Sidebar - Notebook Settings -->
+<!-- @include partials/settings/index.html -->
+      </div>
+    </main>
+  </div>
+
+  <!-- AI Chat Panel (hidden for now) -->
+<!-- @include partials/chat/index.html -->
+
+  <!-- Import JSON Modal -->
+<!-- @include partials/modals/import.html -->
+</div>
+
+<!-- @include partials/scripts.html -->
+
+</body>
+</html>

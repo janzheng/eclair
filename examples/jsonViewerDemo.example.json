@@ -1,0 +1,10 @@
+{
+  "id": "jsonViewerDemo",
+  "name": "JSON Viewer",
+  "icon": "lucide:braces",
+  "description": "Formatted JSON display",
+  "type": "code",
+  "category": "Data",
+  "order": 55,
+  "code": "// JSON Viewer Demo - App Configuration\n// Fetches a complex nested JSON object and displays it with syntax highlighting\n\nconst response = await fetch('/data/sample-config.json');\nconst config = await response.json();\n\n// Create a styled JSON viewer with more height\nconst jsonString = JSON.stringify(config, null, 2);\n\nreturn htl.html`<div style=\"font-family: system-ui, sans-serif;\">\n  <h2 style=\"margin: 0 0 10px 0; font-size: 18px; font-weight: 600;\">Application Configuration</h2>\n  <p style=\"margin: 0 0 15px 0; font-size: 12px; color: #666;\">\n    Complex nested JSON object with syntax highlighting\n  </p>\n  <div style=\"background: #fafafa; border: 1px solid #e5e5e5; border-radius: 8px; padding: 16px; max-height: 600px; overflow: auto;\">\n    <pre style=\"margin: 0; color: #1e1e1e; font-family: 'SF Mono', Monaco, monospace; font-size: 13px; line-height: 1.5; white-space: pre-wrap;\">${jsonString}</pre>\n  </div>\n</div>`;"
+}

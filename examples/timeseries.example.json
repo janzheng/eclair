@@ -1,0 +1,10 @@
+{
+  "id": "timeseries",
+  "name": "Time Series",
+  "icon": "lucide:calendar",
+  "description": "Multi-line time series",
+  "type": "code",
+  "category": "Basic Charts",
+  "order": 2,
+  "code": "// Multi-line Time Series\nconst categories = [\"Product A\", \"Product B\", \"Product C\"];\nconst colors = { \"Product A\": \"#4e79a7\", \"Product B\": \"#f28e2c\", \"Product C\": \"#59a14f\" };\nconst data = [];\nconst startDate = new Date(\"2024-01-01\");\n\nfor (let week = 0; week < 52; week++) {\n  const date = new Date(startDate);\n  date.setDate(date.getDate() + week * 7);\n\n  for (const category of categories) {\n    let base;\n    if (category === \"Product A\") base = 100 + week * 2 + Math.sin(week / 8) * 20;\n    else if (category === \"Product B\") base = 80 + Math.sin(week / 6) * 30 + (week > 26 ? 40 : 0);\n    else base = 120 - week * 0.5 + Math.random() * 15;\n\n    data.push({ date, category, value: Math.max(0, base + (Math.random() - 0.5) * 10) });\n  }\n}\n\nreturn Plot.plot({\n  width: 700,\n  height: 400,\n  margin: 50,\n  x: { label: \"Date\", type: \"time\" },\n  y: { label: \"Sales\", grid: true },\n  color: { legend: true, domain: categories, range: Object.values(colors) },\n  marks: [\n    Plot.lineY(data, { x: \"date\", y: \"value\", stroke: \"category\", strokeWidth: 2 }),\n    Plot.areaY(data, { x: \"date\", y: \"value\", fill: \"category\", fillOpacity: 0.1 })\n  ]\n});"
+}

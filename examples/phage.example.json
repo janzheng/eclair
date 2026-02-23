@@ -1,0 +1,10 @@
+{
+  "id": "phage",
+  "name": "Phage",
+  "icon": "lucide:flask-conical",
+  "description": "Phage-bacteria interaction",
+  "type": "code",
+  "category": "Science",
+  "order": 21,
+  "code": "// Phage-Bacteria Interaction Heatmap\nconst phages = [\"Phage-A1\", \"Phage-B2\", \"Phage-C3\", \"Phage-D4\", \"Phage-E5\", \"Phage-F6\"];\nconst bacteria = [\"E. coli K12\", \"S. aureus\", \"P. aeruginosa\", \"B. subtilis\", \"K. pneumoniae\", \"E. faecalis\"];\nconst data = [];\n\nfor (const phage of phages) {\n  for (const bacterium of bacteria) {\n    let base = Math.random();\n    if (phage === \"Phage-A1\" && bacterium === \"E. coli K12\") base = 0.9;\n    if (phage === \"Phage-C3\" && bacterium === \"P. aeruginosa\") base = 0.85;\n    data.push({ phage, bacterium, interaction: base });\n  }\n}\n\nreturn Plot.plot({\n  width: 600,\n  height: 400,\n  margin: 60,\n  marginLeft: 120,\n  x: { label: \"Bacteriophage\", domain: phages },\n  y: { label: null, domain: bacteria },\n  color: { scheme: \"Blues\", legend: true, label: \"Interaction Score\" },\n  marks: [\n    Plot.cell(data, { x: \"phage\", y: \"bacterium\", fill: \"interaction\", inset: 1 }),\n    Plot.text(data, { x: \"phage\", y: \"bacterium\", text: d => d.interaction.toFixed(2), fill: d => d.interaction > 0.6 ? \"white\" : \"black\", fontSize: 10 })\n  ]\n});"
+}

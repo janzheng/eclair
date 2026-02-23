@@ -1,0 +1,10 @@
+{
+  "id": "penguins",
+  "name": "Penguins",
+  "icon": "lucide:bird",
+  "description": "Penguins scatterplot (real data)",
+  "type": "code",
+  "category": "Real Data",
+  "order": 10,
+  "code": "// Penguins Scatterplot - Fetches real data\nconst response = await fetch('https://static.observableusercontent.com/files/78466fd621db89a8708d6af36834c45c977f3f95c44f91a380bf7c985f03db2d03849aef300f8caa2bce9605f5229fe9813ed4f168c75f9b0abb4e960400faf0');\nconst text = await response.text();\n\nconst penguins = text.split('\\n')\n  .slice(1)\n  .map(line => {\n    const [species, island, bill_length, bill_depth, flipper_length, body_mass, sex] = line.split(',');\n    return {\n      species,\n      island,\n      bill_depth: parseFloat(bill_depth),\n      bill_length: parseFloat(bill_length),\n      flipper_length_mm: parseFloat(flipper_length),\n      body_mass_g: parseFloat(body_mass),\n      sex\n    };\n  })\n  .filter(d => !isNaN(d.body_mass_g) && !isNaN(d.flipper_length_mm));\n\nreturn Plot.plot({\n  color: { legend: true },\n  marks: [\n    Plot.dot(penguins, {\n      x: \"body_mass_g\",\n      y: \"flipper_length_mm\",\n      fill: \"species\",\n      channels: { island: \"island\", sex: \"sex\" },\n      tip: true\n    })\n  ],\n  grid: true,\n  height: 500,\n  width: 700,\n  x: { label: \"Body Mass (g)\" },\n  y: { label: \"Flipper Length (mm)\" }\n});"
+}

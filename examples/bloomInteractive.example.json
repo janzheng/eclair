@@ -1,0 +1,10 @@
+{
+  "id": "bloomInteractive",
+  "name": "Bloom",
+  "icon": "lucide:move",
+  "description": "Interactive drag diagrams",
+  "type": "code",
+  "category": "Libraries",
+  "order": 81,
+  "code": "// Bloom - Interactive Optimization Diagrams\n// Drag the circles to see constraint solving in action\nconst bloom = await import('https://penrose.cs.cmu.edu/bloom.min.js');\n\nconst CANVAS_WIDTH = 400;\nconst CANVAS_HEIGHT = 200;\n\nconst db = new bloom.DiagramBuilder(bloom.canvas(CANVAS_WIDTH, CANVAS_HEIGHT), \"demo\", 1);\nconst { type, predicate, forall, forallWhere, ensure, circle, line } = db;\n\nconst pointRad = 25;\nconst pointMargin = 10;\n\nconst Point = type();\nconst Arrow = type();\nconst Connects = predicate();\n\nconst p1 = Point();\nconst p2 = Point();\nconst p3 = Point();\nconst arrow1 = Arrow();\nconst arrow2 = Arrow();\nConnects(arrow1, p1, p2);\nConnects(arrow2, p2, p3);\n\nforall({ p: Point }, ({ p }) => {\n  p.icon = circle({ r: pointRad, drag: true });\n});\n\nforallWhere(\n  { a: Arrow, p: Point, q: Point },\n  ({ a, p, q }) => Connects.test(a, p, q),\n  ({ a, p, q }) => {\n    const pq = bloom.ops.vsub(q.icon.center, p.icon.center);\n    const pqNorm = bloom.ops.vnormalize(pq);\n    const pStart = bloom.ops.vmul(pointRad + pointMargin, pqNorm);\n    const start = bloom.ops.vadd(p.icon.center, pStart);\n    const end = bloom.ops.vsub(q.icon.center, pStart);\n    a.icon = line({ start, end, endArrowhead: \"straight\" });\n    ensure(bloom.constraints.greaterThan(\n      bloom.ops.vdist(p.icon.center, q.icon.center),\n      2 * (pointRad + pointMargin) + 20\n    ));\n  }\n);\n\nconst diagram = await db.build();\nreturn htl.html`<div style=\"height: ${CANVAS_HEIGHT}px;\">\n  <p class=\"text-sm text-gray-500 mb-2\">Drag the circles!</p>\n  ${diagram.getInteractiveElement()}\n</div>`;"
+}

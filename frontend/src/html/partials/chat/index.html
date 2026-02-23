@@ -1,0 +1,67 @@
+  <div
+    class="chat-panel"
+    :class="{ 'collapsed': !chatOpen }"
+    x-show="false"
+    style="display: none;"
+  >
+    <div class="flex items-center justify-between px-3 py-2 border-b cursor-pointer" @click="chatOpen = !chatOpen">
+      <div class="flex items-center gap-2">
+        <span class="iconify text-purple-500" data-icon="lucide:sparkles"></span>
+        <span class="font-medium text-sm">AI Assistant</span>
+      </div>
+      <span class="iconify text-gray-400" :data-icon="chatOpen ? 'lucide:chevron-down' : 'lucide:chevron-up'"></span>
+    </div>
+
+    <template x-if="chatOpen">
+      <div>
+        <div class="chat-messages" x-ref="chatMessages">
+          <template x-for="msg in (chatMessages || [])" :key="msg.id">
+            <div class="mb-3" :class="msg.role === 'user' ? 'text-right' : ''">
+              <div
+                class="inline-block px-3 py-2 rounded-lg text-sm max-w-[90%]"
+                :class="msg.role === 'user' ? 'bg-blue-500 text-white' : 'bg-gray-100'"
+              >
+                <div x-text="msg.content"></div>
+                <template x-if="msg.template">
+                  <button
+                    @click="insertAICell(msg.template)"
+                    class="mt-2 flex items-center gap-1 text-xs underline"
+                    :class="msg.role === 'user' ? 'text-blue-100' : 'text-blue-600'"
+                  >
+                    <span class="iconify" data-icon="lucide:plus-circle"></span>
+                    Insert as Cell
+                  </button>
+                </template>
+              </div>
+            </div>
+          </template>
+          <template x-if="isGenerating">
+            <div class="flex items-center gap-2 text-gray-400 text-sm">
+              <span class="iconify animate-spin" data-icon="lucide:loader-2"></span>
+              Generating...
+            </div>
+          </template>
+        </div>
+
+        <div class="chat-input-area">
+          <div class="flex gap-2">
+            <input
+              type="text"
+              x-model="chatInput"
+              @keydown.enter="sendChat()"
+              placeholder="Ask AI to generate a visualization..."
+              class="flex-1 px-3 py-2 text-sm border rounded-md"
+              :disabled="isGenerating"
+            >
+            <button
+              @click="sendChat()"
+              :disabled="isGenerating || !chatInput.trim()"
+              class="px-3 py-2 bg-purple-500 text-white rounded-md hover:bg-purple-600 disabled:opacity-50"
+            >
+              <span class="iconify" data-icon="lucide:send"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>

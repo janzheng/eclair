@@ -1,0 +1,10 @@
+{
+  "id": "finiteState",
+  "name": "State Machine",
+  "icon": "lucide:git-branch",
+  "description": "Finite state machine graph",
+  "type": "code",
+  "category": "Advanced",
+  "order": 41,
+  "code": "// Finite State Machine Graph\n// Define transition matrix [A, B, C]\nconst matrix = [[3, 2, 5], [1, 7, 2], [1, 1, 8]];\n\n// Calculate node positions in a circle\nconst nodes = matrix.map((m, i) => {\n  const angle = ((2 - i) * 2 * Math.PI) / matrix.length;\n  return [Math.cos(angle) * 100, Math.sin(angle) * 100];\n});\n\n// Create edges with source, target, and value\nconst edges = matrix.flatMap((m, i) =>\n  m.map((value, j) => ([nodes[i], nodes[j], value]))\n);\n\nreturn Plot.plot({\n  inset: 60,\n  aspectRatio: 1,\n  axis: null,\n  marks: [\n    Plot.dot(nodes, { r: 40 }),\n    Plot.arrow(edges, {\n      x1: ([[x1]]) => x1,\n      y1: ([[, y1]]) => y1,\n      x2: ([, [x2]]) => x2,\n      y2: ([, [, y2]]) => y2,\n      bend: true,\n      strokeWidth: ([,, value]) => value,\n      strokeLinejoin: \"miter\",\n      headLength: 24,\n      inset: 48\n    }),\n    Plot.text(nodes, {\n      text: [\"A\", \"B\", \"C\"],\n      dy: 12,\n      fontSize: 16\n    }),\n    Plot.text(edges, {\n      x: ([[x1, y1], [x2, y2]]) => (x1 + x2) / 2 + (y1 - y2) * 0.15,\n      y: ([[x1, y1], [x2, y2]]) => (y1 + y2) / 2 - (x1 - x2) * 0.15,\n      text: ([,, value]) => value,\n      fontSize: 12\n    })\n  ]\n});"
+}

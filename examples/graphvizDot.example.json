@@ -1,0 +1,10 @@
+{
+  "id": "graphvizDot",
+  "name": "Graphviz",
+  "icon": "lucide:share-2",
+  "description": "DOT graph visualization",
+  "type": "code",
+  "category": "Libraries",
+  "order": 77,
+  "code": "// Graphviz - Graph Visualization\n// Create directed graphs using DOT language\nconst dot = await celine.library.dot();\n\nreturn dot`\ndigraph G {\n  rankdir = LR\n  node [shape=box, style=filled, fillcolor=lightblue]\n\n  Frontend -> API\n  API -> Database\n  API -> Cache\n  Cache -> Database\n  Frontend -> CDN\n  CDN -> Static\n}\n`;"
+}

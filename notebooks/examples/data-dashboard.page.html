@@ -1,0 +1,52 @@
+<h1>📋 Data Dashboard</h1>
+
+<p>
+  This page demonstrates <strong>variable references</strong> — you can embed notebook outputs
+  directly into pages using the <code>&#123;@variable&#125;</code> syntax.
+</p>
+
+<div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 0.5rem; padding: 1rem; margin: 1.5rem 0;">
+  <strong>💡 How it works:</strong> Variables are created when notebook cells run.
+  Use <code>&#123;@variable_name&#125;</code> to embed the output here.
+  If a variable isn't loaded yet, you'll see a button to run its source notebook.
+</div>
+
+<h2>Product Inventory</h2>
+
+<p>This table comes from the <strong>Working with APIs</strong> notebook:</p>
+
+{@products}
+
+<h2>Team Overview</h2>
+
+<p>This data comes from the <strong>Getting Started</strong> notebook:</p>
+
+{@team_data}
+
+<p style="color: #6b7280; font-size: 0.875rem; font-style: italic; margin-top: 0.5rem;">
+  Try editing the data in the source notebook, re-run the cell, then come back here to see it update!
+</p>
+
+<hr>
+
+<h2>How to Use Variable References</h2>
+
+<p>In any Celine Page, you can embed notebook outputs:</p>
+
+<pre style="background: #1f2937; color: #e5e7eb; padding: 1rem; border-radius: 0.5rem; overflow-x: auto;"><code>&lt;h2&gt;My Data&lt;/h2&gt;
+&#123;@products&#125;
+
+&lt;h2&gt;My Chart&lt;/h2&gt;
+&#123;@stock_chart&#125;</code></pre>
+
+<p>The system automatically:</p>
+
+<ul>
+  <li>Detects the data type (table, JSON, chart, etc.)</li>
+  <li>Renders it with the appropriate viewer</li>
+  <li>Shows a "Run source" button if the data isn't loaded yet</li>
+</ul>
+
+<p style="color: #6b7280; font-size: 0.875rem; margin-top: 2rem;">
+  Try running different notebooks and refreshing this page to see the data update!
+</p>

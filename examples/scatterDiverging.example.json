@@ -1,0 +1,10 @@
+{
+  "id": "scatterDiverging",
+  "name": "GISTEMP",
+  "icon": "lucide:thermometer",
+  "description": "Temperature anomaly scatter",
+  "type": "code",
+  "category": "Advanced",
+  "order": 34,
+  "code": "// GISTEMP Temperature Anomaly - Diverging Color Scatter Plot\n// Fetch temperature anomaly data\nconst response = await fetch(\"/data/gistemp.json\");\nconst gistemp = await response.json();\n\n// Create diverging color scatter plot\nconst plot = Plot.plot({\n  width: 900,\n  height: 600,\n  margin: 50,\n  grid: true,\n  y: {\n    label: \"\u2191 Surface temperature anomaly (\u00b0C)\",\n    domain: [-1, 1]\n  },\n  x: {\n    type: \"time\",\n    label: \"Year\"\n  },\n  color: {\n    type: \"diverging\",\n    legend: true,\n    label: \"Anomaly\"\n  },\n  marks: [\n    Plot.dot(gistemp, {\n      x: d => new Date(d.Date),\n      y: \"Anomaly\",\n      stroke: \"Anomaly\",\n      fill: \"Anomaly\"\n    }),\n    Plot.ruleY([0])\n  ]\n});\n\nreturn htl.html`<div>\n  <h2 style=\"margin-bottom: 10px; font-size: 18px; font-weight: bold;\">GISTEMP Surface Temperature Anomaly (1880-2016)</h2>\n  ${plot}\n  <p style=\"margin-top: 10px; font-size: 12px; color: #666;\">\n    Data: NASA GISS Surface Temperature Analysis. Anomalies relative to 1951-1980 baseline.\n  </p>\n</div>`;"
+}

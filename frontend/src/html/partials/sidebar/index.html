@@ -1,0 +1,300 @@
+    <!-- Sidebar -->
+    <div class="sidebar-wrapper">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <div class="flex items-center gap-2">
+            <span class="iconify text-gray-600" data-icon="lucide:notebook"></span>
+            <span class="font-semibold text-gray-800">Celine</span>
+          </div>
+          <button class="toolbar-btn md:hidden" @click="sidebarOpen = false">
+            <span class="iconify" data-icon="lucide:x"></span>
+          </button>
+        </div>
+
+        <!-- Accordion Container - scrollable area for both sections -->
+        <div class="sidebar-accordion-container">
+
+          <!-- Notebooks Accordion -->
+          <div class="sidebar-accordion-section" :class="{ 'is-open': sidebarActiveSection === 'notebooks' }">
+            <button
+              @click="sidebarActiveSection = sidebarActiveSection === 'notebooks' ? null : 'notebooks'"
+              class="sidebar-accordion-header"
+            >
+              <div class="flex items-center gap-2">
+                <span class="iconify text-gray-500 text-sm" data-icon="lucide:folder-open"></span>
+                <span class="text-xs font-medium text-gray-600 uppercase tracking-wide">Notebooks</span>
+              </div>
+              <span
+                class="iconify text-gray-400 transition-transform duration-200"
+                :class="{ 'rotate-180': sidebarActiveSection === 'notebooks' }"
+                data-icon="lucide:chevron-down"
+              ></span>
+            </button>
+            <div x-show="sidebarActiveSection === 'notebooks'" x-collapse class="sidebar-accordion-content">
+              <!-- Action Buttons -->
+              <div class="flex items-center gap-1 mb-2 px-2 pt-2">
+                <!-- New Item Dropdown -->
+                <div class="relative" x-data="{ newDropdownOpen: false }">
+                  <button
+                    @click="newDropdownOpen = !newDropdownOpen"
+                    class="sidebar-action-btn"
+                    title="Create New"
+                  >
+                    <span class="iconify text-xl" data-icon="lucide:file-plus"></span>
+                  </button>
+                  <div
+                    x-show="newDropdownOpen"
+                    @click.away="newDropdownOpen = false"
+                    class="absolute left-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 py-1.5 min-w-[150px]"
+                  >
+                    <button
+                      @click="createNotebook(); newDropdownOpen = false"
+                      class="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 flex items-center gap-2.5 rounded"
+                    >
+                      <span class="iconify text-blue-500 text-base" data-icon="lucide:file-text"></span>
+                      Notebook
+                    </button>
+                    <button
+                      @click="createPage(); newDropdownOpen = false"
+                      class="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 flex items-center gap-2.5 rounded"
+                    >
+                      <span class="iconify text-green-500 text-base" data-icon="lucide:file-code"></span>
+                      Page
+                    </button>
+                    <button
+                      @click="createDocument(); newDropdownOpen = false"
+                      class="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 flex items-center gap-2.5 rounded"
+                    >
+                      <span class="iconify text-purple-500 text-base" data-icon="lucide:file-edit"></span>
+                      Document
+                    </button>
+                    <button
+                      @click="showImportModal = true; newDropdownOpen = false"
+                      class="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 flex items-center gap-2.5 rounded"
+                    >
+                      <span class="iconify text-orange-500 text-base" data-icon="lucide:file-input"></span>
+                      Import
+                    </button>
+                  </div>
+                </div>
+                <button @click="createFolder(null)" class="sidebar-action-btn" title="New Folder">
+                  <span class="iconify text-xl" data-icon="lucide:folder-plus"></span>
+                </button>
+              </div>
+
+              <div class="px-2 pb-2">
+                <!-- Folders -->
+                <template x-for="folder in getRootFolders()" :key="folder.id">
+                  <div
+                    class="nb-folder"
+                    :class="{
+                      'drop-inside': showDropInside(folder.id),
+                      'nb-folder-drop-before': showDropBefore && showDropBefore(folder.id, 'folder'),
+                      'nb-folder-drop-after': showDropAfter && showDropAfter(folder.id, 'folder')
+                    }"
+                  >
+                    <div
+                      class="nb-folder-row"
+                      :class="{ 'drag-over': dragOverFolderId === folder.id, 'is-dragging': draggingFolderId === folder.id }"
+                      draggable="true"
+                      @dragstart="onFolderDragStart($event, folder.id)"
+                      @dragend="onFolderDragEnd()"
+                      @dragover="onSidebarItemDragOver($event, folder.id, 'folder', null)"
+                      @dragleave="onSidebarItemDragLeave($event)"
+                      @drop="onSidebarReorderDrop($event, folder.id, 'folder', null)"
+                    >
+                      <div class="nb-drop-indicator"></div>
+                      <button class="p-0.5" @click.stop="toggleFolderCollapsed(folder.id)">
+                        <span class="iconify text-gray-500 transition-transform" :class="{ '-rotate-90': folder.collapsed }" data-icon="lucide:chevron-down"></span>
+                      </button>
+                      <span class="iconify text-amber-500" data-icon="lucide:folder"></span>
+                      <template x-if="editingFolderId === folder.id">
+                        <input type="text" class="flex-1 px-1 py-0.5 text-sm border rounded" :data-folder-edit="folder.id" x-model="editingFolderName" @keydown.enter.stop.prevent="commitEditingFolder()" @keydown.escape.stop.prevent="cancelEditingFolder()" @blur="commitEditingFolder()" @click.stop />
+                      </template>
+                      <template x-if="editingFolderId !== folder.id">
+                        <button type="button" class="flex-1 truncate text-base text-left" @dblclick.stop="startEditingFolder(folder.id, folder.name)" x-text="folder.name"></button>
+                      </template>
+
+                      <!-- Hover actions -->
+                      <div class="nb-actions-hover">
+                        <button type="button" class="nb-action-btn" @click.stop="folderMenuOpen = folderMenuOpen === folder.id ? null : folder.id" title="More actions">
+                          <span class="iconify" data-icon="lucide:more-horizontal"></span>
+                        </button>
+                      </div>
+
+                      <!-- Context menu -->
+                      <div class="nb-context-menu" :class="{ 'open': folderMenuOpen === folder.id }" @click.outside="folderMenuOpen = null">
+                        <button class="nb-context-item" @click="startEditingFolder(folder.id, folder.name); folderMenuOpen = null">
+                          <span class="iconify" data-icon="lucide:pencil"></span>
+                          Rename
+                        </button>
+                        <button class="nb-context-item nb-context-danger" @click="deleteFolder(folder.id); folderMenuOpen = null">
+                          <span class="iconify" data-icon="lucide:trash-2"></span>
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                    <div class="nb-folder-contents" x-show="!folder.collapsed" x-collapse>
+                      <template x-for="item in getItemsInFolder(folder.id)" :key="item.id">
+                        <div
+                          class="nb-item"
+                          :class="{
+                            'active': activeNotebookId === item.id,
+                            'is-dragging': draggingItemId === item.id,
+                            'nb-item-drop-before': showDropBefore && showDropBefore(item.id, 'item'),
+                            'nb-item-drop-after': showDropAfter && showDropAfter(item.id, 'item')
+                          }"
+                          draggable="true"
+                          @dragstart="onItemDragStart($event, item.id)"
+                          @dragend="onItemDragEnd()"
+                          @dragover="onSidebarItemDragOver($event, item.id, 'item', folder.id)"
+                          @dragleave="onSidebarItemDragLeave($event)"
+                          @drop="onSidebarReorderDrop($event, item.id, 'item', folder.id)"
+                          @click="selectNotebook(item.id)"
+                        >
+                          <div class="nb-drop-indicator"></div>
+                          <span class="iconify" :class="item.type === 'page' ? 'text-green-500' : (item.type === 'document' ? 'text-purple-500' : 'text-blue-500')" :data-icon="item.type === 'page' ? 'lucide:file-code' : (item.type === 'document' ? 'lucide:file-edit' : 'lucide:file-text')"></span>
+                          <template x-if="editingItemId === item.id">
+                            <input type="text" x-model="editingItemName" @blur="finishEditingItem()" @keydown.enter="finishEditingItem()" @keydown.escape="cancelEditingItem()" @click.stop class="flex-1 px-1 py-0.5 text-sm border rounded" />
+                          </template>
+                          <template x-if="editingItemId !== item.id">
+                            <button type="button" class="flex-1 truncate text-base text-left" @dblclick.stop="startEditingItem(item.id, item.name)" x-text="item.name"></button>
+                          </template>
+
+                          <!-- Hover actions -->
+                          <div class="nb-actions-hover">
+                            <button type="button" class="nb-action-btn" @click.stop="itemMenuOpen = itemMenuOpen === item.id ? null : item.id" title="More actions">
+                              <span class="iconify" data-icon="lucide:more-horizontal"></span>
+                            </button>
+                          </div>
+
+                          <!-- Context menu -->
+                          <div class="nb-context-menu" :class="{ 'open': itemMenuOpen === item.id }" @click.outside="itemMenuOpen = null">
+                            <button class="nb-context-item" @click="startEditingItem(item.id, item.name); itemMenuOpen = null">
+                              <span class="iconify" data-icon="lucide:pencil"></span>
+                              Rename
+                            </button>
+                            <button class="nb-context-item" @click="duplicateNotebook(item.id); itemMenuOpen = null">
+                              <span class="iconify" data-icon="lucide:copy"></span>
+                              Duplicate
+                            </button>
+                            <button class="nb-context-item nb-context-danger" @click="deleteNotebook(item.id); itemMenuOpen = null">
+                              <span class="iconify" data-icon="lucide:trash-2"></span>
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                </template>
+
+                <!-- Root Notebooks -->
+                <div :class="{ 'bg-blue-50/50 rounded': dragOverRoot }" @dragover="onRootDragOver($event)" @dragleave="onRootDragLeave()" @drop="onRootDrop($event)">
+                  <template x-for="item in getRootItems()" :key="item.id">
+                    <div
+                      class="nb-item"
+                      :class="{
+                        'active': activeNotebookId === item.id,
+                        'is-dragging': draggingItemId === item.id,
+                        'nb-item-drop-before': showDropBefore && showDropBefore(item.id, 'item'),
+                        'nb-item-drop-after': showDropAfter && showDropAfter(item.id, 'item')
+                      }"
+                      draggable="true"
+                      @dragstart="onItemDragStart($event, item.id)"
+                      @dragend="onItemDragEnd()"
+                      @dragover="onSidebarItemDragOver($event, item.id, 'item', null)"
+                      @dragleave="onSidebarItemDragLeave($event)"
+                      @drop="onSidebarReorderDrop($event, item.id, 'item', null)"
+                      @click="selectNotebook(item.id)"
+                    >
+                      <div class="nb-drop-indicator"></div>
+                      <span class="iconify" :class="item.type === 'page' ? 'text-green-500' : (item.type === 'document' ? 'text-purple-500' : 'text-blue-500')" :data-icon="item.type === 'page' ? 'lucide:file-code' : (item.type === 'document' ? 'lucide:file-edit' : 'lucide:file-text')"></span>
+                      <template x-if="editingItemId === item.id">
+                        <input type="text" x-model="editingItemName" @blur="finishEditingItem()" @keydown.enter="finishEditingItem()" @keydown.escape="cancelEditingItem()" @click.stop class="flex-1 px-1 py-0.5 text-sm border rounded" />
+                      </template>
+                      <template x-if="editingItemId !== item.id">
+                        <button type="button" class="flex-1 truncate text-base text-left" @dblclick.stop="startEditingItem(item.id, item.name)" x-text="item.name"></button>
+                      </template>
+
+                      <!-- Hover actions -->
+                      <div class="nb-actions-hover">
+                        <button type="button" class="nb-action-btn" @click.stop="itemMenuOpen = itemMenuOpen === item.id ? null : item.id" title="More actions">
+                          <span class="iconify" data-icon="lucide:more-horizontal"></span>
+                        </button>
+                      </div>
+
+                      <!-- Context menu -->
+                      <div class="nb-context-menu" :class="{ 'open': itemMenuOpen === item.id }" @click.outside="itemMenuOpen = null">
+                        <button class="nb-context-item" @click="startEditingItem(item.id, item.name); itemMenuOpen = null">
+                          <span class="iconify" data-icon="lucide:pencil"></span>
+                          Rename
+                        </button>
+                        <button class="nb-context-item" @click="duplicateNotebook(item.id); itemMenuOpen = null">
+                          <span class="iconify" data-icon="lucide:copy"></span>
+                          Duplicate
+                        </button>
+                        <button class="nb-context-item nb-context-danger" @click="deleteNotebook(item.id); itemMenuOpen = null">
+                          <span class="iconify" data-icon="lucide:trash-2"></span>
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+
+                <template x-if="items.length === 0 && folders.length === 0">
+                  <div class="text-center py-8 text-gray-400 text-sm">
+                    <span class="iconify text-2xl mb-2" data-icon="lucide:notebook"></span>
+                    <p>No notebooks yet</p>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <!-- Examples Accordion -->
+          <div class="sidebar-accordion-section" :class="{ 'is-open': sidebarActiveSection === 'examples' }">
+            <button
+              @click="sidebarActiveSection = sidebarActiveSection === 'examples' ? null : 'examples'"
+              class="sidebar-accordion-header"
+            >
+              <div class="flex items-center gap-2">
+                <span class="iconify text-gray-500 text-sm" data-icon="lucide:sparkles"></span>
+                <span class="text-xs font-medium text-gray-600 uppercase tracking-wide">Examples</span>
+              </div>
+              <span
+                class="iconify text-gray-400 transition-transform duration-200"
+                :class="{ 'rotate-180': sidebarActiveSection === 'examples' }"
+                data-icon="lucide:chevron-down"
+              ></span>
+            </button>
+            <div x-show="sidebarActiveSection === 'examples'" x-collapse class="sidebar-accordion-content">
+              <div class="grid grid-cols-2 gap-1 px-2 py-2">
+                <template x-for="example in (examples || [])" :key="example.id">
+                  <button
+                    @click="insertExample(example.id)"
+                    class="flex items-center gap-1 px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded transition-colors"
+                    :title="example.description"
+                    :disabled="!activeNotebookId"
+                    :class="{ 'opacity-50 cursor-not-allowed': !activeNotebookId }"
+                  >
+                    <span class="iconify text-sm" :data-icon="example.icon"></span>
+                    <span class="truncate" x-text="example.name"></span>
+                  </button>
+                </template>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-footer flex justify-between items-center">
+          <span>
+            <span x-text="items.length"></span> notebook<span x-show="items.length !== 1">s</span>
+          </span>
+          <button @click="clearAllData()" class="text-xs text-red-500 hover:text-red-700" title="Clear all data and reset to defaults">
+            Reset
+          </button>
+        </div>
+      </aside>
+    </div>

@@ -1,0 +1,4216 @@
+const EXAMPLE_CODE = {
+  linechart: `// Line Chart Example
+const data = [
+  { month: "Jan", value: 100 },
+  { month: "Feb", value: 120 },
+  { month: "Mar", value: 115 },
+  { month: "Apr", value: 140 },
+  { month: "May", value: 160 },
+  { month: "Jun", value: 155 },
+  { month: "Jul", value: 180 },
+  { month: "Aug", value: 175 },
+  { month: "Sep", value: 190 },
+  { month: "Oct", value: 210 },
+  { month: "Nov", value: 205 },
+  { month: "Dec", value: 230 }
+];
+
+return Plot.plot({
+  width: 600,
+  height: 400,
+  margin: 40,
+  x: { label: "Month", domain: data.map(d => d.month) },
+  y: { label: "Value", grid: true },
+  marks: [
+    Plot.lineY(data, { x: "month", y: "value", stroke: "steelblue", strokeWidth: 2 }),
+    Plot.dot(data, { x: "month", y: "value", fill: "steelblue", r: 4 }),
+    Plot.text(data, { x: "month", y: "value", text: d => d.value, dy: -12, fontSize: 10 })
+  ]
+});`,
+
+  heatmap: `// Seattle Weather Heatmap
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const data = [];
+const avgTemps = [42, 45, 49, 53, 59, 64, 69, 70, 64, 55, 46, 41];
+
+for (let m = 0; m < 12; m++) {
+  for (let d = 1; d <= 28; d++) {
+    data.push({
+      month: months[m],
+      day: d,
+      temp: avgTemps[m] + (Math.random() - 0.5) * 15
+    });
+  }
+}
+
+return Plot.plot({
+  width: 700,
+  height: 300,
+  margin: 40,
+  x: { label: "Day of Month", domain: Array.from({length: 28}, (_, i) => i + 1) },
+  y: { label: null, domain: months },
+  color: { scheme: "YlOrRd", legend: true, label: "Temperature" },
+  marks: [
+    Plot.cell(data, { x: "day", y: "month", fill: "temp", inset: 0.5 })
+  ]
+});`,
+
+  volcano: `// Protein Expression Volcano Plot
+// Dynamically loads proteomics data from /data/volcano.json
+const response = await fetch('/data/volcano.json');
+const data = await response.json();
+
+// Calculate max values for symmetric axes
+const maxValue = Math.max(
+  Math.max(...data.map(d => d.x)),
+  Math.abs(Math.min(...data.map(d => d.x)))
+);
+const maxYValue = Math.ceil(Math.max(...data.map(d => d.y)));
+
+const plot = Plot.plot({
+  width: 700,
+  height: 500,
+  margin: 50,
+  grid: true,
+  x: {
+    domain: [-maxValue, maxValue],
+    label: "log2 Fold Change",
+    nice: true
+  },
+  y: {
+    domain: [0, maxYValue],
+    label: "-log10(pValue)",
+    nice: true
+  },
+  color: {
+    type: "diverging",
+    scheme: "BuRd",
+    domain: [-maxValue, maxValue],
+    legend: true
+  },
+  marks: [
+    Plot.ruleX([0]),
+    Plot.text(
+      [
+        {x: -maxValue/2, y: maxYValue, text: "Down Regulated"},
+        {x: maxValue/2, y: maxYValue, text: "Up Regulated"}
+      ],
+      { x: "x", y: "y", text: "text", fontSize: 14, dy: -10 }
+    ),
+    Plot.dot(data, {
+      x: "x",
+      y: "y",
+      stroke: "x",
+      fill: "x",
+      opacity: 0.7,
+      r: 3,
+      tip: true,
+      title: d => d.L + " | -log10(pValue): " + d.y.toFixed(2) + " | log2FC: " + d.x.toFixed(2)
+    })
+  ]
+});
+
+return htl.html\`<div>
+  <h2 style="margin-bottom: 10px; font-size: 18px; font-weight: bold;">Protein Expression Volcano Plot</h2>
+  \${plot}
+  <p style="margin-top: 5px; font-size: 12px; color: #666;">\${data.length} proteins</p>
+</div>\`;`,
+
+  timeseries: `// Multi-line Time Series
+const categories = ["Product A", "Product B", "Product C"];
+const colors = { "Product A": "#4e79a7", "Product B": "#f28e2c", "Product C": "#59a14f" };
+const data = [];
+const startDate = new Date("2024-01-01");
+
+for (let week = 0; week < 52; week++) {
+  const date = new Date(startDate);
+  date.setDate(date.getDate() + week * 7);
+
+  for (const category of categories) {
+    let base;
+    if (category === "Product A") base = 100 + week * 2 + Math.sin(week / 8) * 20;
+    else if (category === "Product B") base = 80 + Math.sin(week / 6) * 30 + (week > 26 ? 40 : 0);
+    else base = 120 - week * 0.5 + Math.random() * 15;
+
+    data.push({ date, category, value: Math.max(0, base + (Math.random() - 0.5) * 10) });
+  }
+}
+
+return Plot.plot({
+  width: 700,
+  height: 400,
+  margin: 50,
+  x: { label: "Date", type: "time" },
+  y: { label: "Sales", grid: true },
+  color: { legend: true, domain: categories, range: Object.values(colors) },
+  marks: [
+    Plot.lineY(data, { x: "date", y: "value", stroke: "category", strokeWidth: 2 }),
+    Plot.areaY(data, { x: "date", y: "value", fill: "category", fillOpacity: 0.1 })
+  ]
+});`,
+
+  phage: `// Phage-Bacteria Interaction Heatmap
+const phages = ["Phage-A1", "Phage-B2", "Phage-C3", "Phage-D4", "Phage-E5", "Phage-F6"];
+const bacteria = ["E. coli K12", "S. aureus", "P. aeruginosa", "B. subtilis", "K. pneumoniae", "E. faecalis"];
+const data = [];
+
+for (const phage of phages) {
+  for (const bacterium of bacteria) {
+    let base = Math.random();
+    if (phage === "Phage-A1" && bacterium === "E. coli K12") base = 0.9;
+    if (phage === "Phage-C3" && bacterium === "P. aeruginosa") base = 0.85;
+    data.push({ phage, bacterium, interaction: base });
+  }
+}
+
+return Plot.plot({
+  width: 600,
+  height: 400,
+  margin: 60,
+  marginLeft: 120,
+  x: { label: "Bacteriophage", domain: phages },
+  y: { label: null, domain: bacteria },
+  color: { scheme: "Blues", legend: true, label: "Interaction Score" },
+  marks: [
+    Plot.cell(data, { x: "phage", y: "bacterium", fill: "interaction", inset: 1 }),
+    Plot.text(data, { x: "phage", y: "bacterium", text: d => d.interaction.toFixed(2), fill: d => d.interaction > 0.6 ? "white" : "black", fontSize: 10 })
+  ]
+});`,
+
+  simpsons: `// Simpsons Episode Ratings Box Plot
+const data = [];
+const seasonEpisodes = [13, 22, 24, 22, 22, 25, 25, 25, 25, 23, 22, 21, 22, 22, 22, 21, 22, 22, 20, 21];
+
+for (let season = 1; season <= seasonEpisodes.length; season++) {
+  for (let ep = 1; ep <= seasonEpisodes[season - 1]; ep++) {
+    let baseRating;
+    if (season >= 3 && season <= 9) baseRating = 7.8 + Math.random() * 1.5;
+    else if (season <= 2) baseRating = 7.0 + Math.random() * 1.2;
+    else if (season <= 12) baseRating = 7.0 + Math.random() * 1.0;
+    else baseRating = 5.5 + Math.random() * 1.5;
+
+    data.push({ season, episode: ep, rating: Math.min(10, baseRating) });
+  }
+}
+
+return Plot.plot({
+  width: 700,
+  height: 400,
+  margin: 50,
+  x: { label: "Season", domain: Array.from({ length: 20 }, (_, i) => i + 1) },
+  y: { label: "IMDB Rating", domain: [4, 10], grid: true },
+  color: { scheme: "YlOrRd", legend: true, label: "Rating" },
+  marks: [
+    Plot.boxY(data, { x: "season", y: "rating" })
+  ]
+});`,
+
+  vaccines: `// Vaccine Efficacy Comparison
+const data = [
+  { vaccine: "Pfizer-BioNTech", efficacy: 95, ci_low: 90.3, ci_high: 97.6, type: "mRNA" },
+  { vaccine: "Moderna", efficacy: 94.1, ci_low: 89.3, ci_high: 96.8, type: "mRNA" },
+  { vaccine: "Johnson & Johnson", efficacy: 66.3, ci_low: 59.9, ci_high: 71.8, type: "Viral Vector" },
+  { vaccine: "AstraZeneca", efficacy: 76, ci_low: 68, ci_high: 82, type: "Viral Vector" },
+  { vaccine: "Novavax", efficacy: 89.7, ci_low: 80.2, ci_high: 94.6, type: "Protein" },
+  { vaccine: "Sinovac", efficacy: 50.7, ci_low: 35.9, ci_high: 62, type: "Inactivated" }
+].sort((a, b) => b.efficacy - a.efficacy);
+
+const typeColors = { "mRNA": "#4e79a7", "Viral Vector": "#f28e2c", "Protein": "#59a14f", "Inactivated": "#e15759" };
+
+return Plot.plot({
+  width: 600,
+  height: 400,
+  marginLeft: 140,
+  margin: 40,
+  x: { label: "Efficacy (%)", domain: [0, 100], grid: true },
+  y: { label: null, domain: data.map(d => d.vaccine) },
+  color: { legend: true, domain: Object.keys(typeColors), range: Object.values(typeColors) },
+  marks: [
+    Plot.ruleY(data, { y: "vaccine", x1: "ci_low", x2: "ci_high", stroke: "#999", strokeWidth: 2 }),
+    Plot.dot(data, { x: "efficacy", y: "vaccine", fill: "type", r: 8, stroke: "white", strokeWidth: 1 }),
+    Plot.text(data, { x: "efficacy", y: "vaccine", text: d => d.efficacy.toFixed(1) + "%", dx: 20, fontSize: 11, fontWeight: "bold" }),
+    Plot.ruleX([50], { stroke: "#ccc", strokeDasharray: "4,4" })
+  ]
+});`,
+
+  fetchapi: `// Fetch data from a public API
+// This runs on the server with network access
+const response = await fetch('https://jsonplaceholder.typicode.com/posts?_limit=5');
+const posts = await response.json();
+
+// Return data for use in browser cells
+return {
+  posts: posts.map(p => ({ id: p.id, title: p.title })),
+  count: posts.length,
+  fetchedAt: new Date().toISOString()
+};`,
+
+  network: `// Hierarchical Edge Bundling - Module Dependencies
+const modules = [
+  { id: "core.auth", group: "Core" }, { id: "core.database", group: "Core" },
+  { id: "core.logging", group: "Core" }, { id: "core.config", group: "Core" },
+  { id: "api.users", group: "API" }, { id: "api.products", group: "API" },
+  { id: "api.orders", group: "API" }, { id: "api.payments", group: "API" },
+  { id: "ui.dashboard", group: "UI" }, { id: "ui.checkout", group: "UI" },
+  { id: "ui.profile", group: "UI" },
+  { id: "svc.email", group: "Services" }, { id: "svc.analytics", group: "Services" }, { id: "svc.cache", group: "Services" }
+];
+
+const links = [
+  { source: "api.users", target: "core.auth" }, { source: "api.users", target: "core.database" },
+  { source: "api.products", target: "core.database" }, { source: "api.products", target: "svc.cache" },
+  { source: "api.orders", target: "core.database" }, { source: "api.orders", target: "api.products" },
+  { source: "ui.dashboard", target: "api.orders" }, { source: "ui.dashboard", target: "svc.analytics" },
+  { source: "ui.checkout", target: "api.orders" }, { source: "ui.checkout", target: "api.payments" },
+  { source: "ui.profile", target: "api.users" }
+];
+
+const groupColors = { "Core": "#4e79a7", "API": "#f28e2c", "UI": "#59a14f", "Services": "#e15759" };
+const groups = [...new Set(modules.map(m => m.group))];
+
+const positioned = modules.map((m, i) => {
+  const groupIndex = groups.indexOf(m.group);
+  const modulesInGroup = modules.filter(mod => mod.group === m.group);
+  const indexInGroup = modulesInGroup.indexOf(m);
+  const segmentSize = (2 * Math.PI) / groups.length;
+  const segmentStart = groupIndex * segmentSize - Math.PI / 2;
+  const angle = segmentStart + (indexInGroup + 0.5) / modulesInGroup.length * segmentSize * 0.8 + segmentSize * 0.1;
+  return { ...m, x: Math.cos(angle) * 200 + 250, y: Math.sin(angle) * 200 + 250 };
+});
+
+const linkData = links.map(l => {
+  const source = positioned.find(m => m.id === l.source);
+  const target = positioned.find(m => m.id === l.target);
+  return { x1: source.x, y1: source.y, x2: target.x, y2: target.y };
+});
+
+return Plot.plot({
+  width: 500,
+  height: 500,
+  margin: 0,
+  x: { domain: [0, 500], axis: null },
+  y: { domain: [0, 500], axis: null },
+  color: { legend: true, domain: groups, range: groups.map(g => groupColors[g]) },
+  marks: [
+    Plot.link(linkData, { x1: "x1", y1: "y1", x2: "x2", y2: "y2", stroke: "#ccc", strokeWidth: 1, strokeOpacity: 0.5, curve: "bundle" }),
+    Plot.dot(positioned, { x: "x", y: "y", fill: "group", r: 8, stroke: "white", strokeWidth: 1 }),
+    Plot.text(positioned, { x: "x", y: "y", text: d => d.id.split(".")[1], dx: d => (d.x > 250 ? 15 : -15), textAnchor: d => d.x > 250 ? "start" : "end", fontSize: 10 })
+  ]
+});`,
+
+  penguins: `// Penguins Scatterplot - Fetches real data
+const response = await fetch('https://static.observableusercontent.com/files/78466fd621db89a8708d6af36834c45c977f3f95c44f91a380bf7c985f03db2d03849aef300f8caa2bce9605f5229fe9813ed4f168c75f9b0abb4e960400faf0');
+const text = await response.text();
+
+const penguins = text.split('\\n')
+  .slice(1)
+  .map(line => {
+    const [species, island, bill_length, bill_depth, flipper_length, body_mass, sex] = line.split(',');
+    return {
+      species,
+      island,
+      bill_depth: parseFloat(bill_depth),
+      bill_length: parseFloat(bill_length),
+      flipper_length_mm: parseFloat(flipper_length),
+      body_mass_g: parseFloat(body_mass),
+      sex
+    };
+  })
+  .filter(d => !isNaN(d.body_mass_g) && !isNaN(d.flipper_length_mm));
+
+return Plot.plot({
+  color: { legend: true },
+  marks: [
+    Plot.dot(penguins, {
+      x: "body_mass_g",
+      y: "flipper_length_mm",
+      fill: "species",
+      channels: { island: "island", sex: "sex" },
+      tip: true
+    })
+  ],
+  grid: true,
+  height: 500,
+  width: 700,
+  x: { label: "Body Mass (g)" },
+  y: { label: "Flipper Length (mm)" }
+});`,
+
+  seattleWeather: `// Seattle Weather - Real Temperature Data
+const response = await fetch('https://static.observableusercontent.com/files/831732e8332e141e39aca2776edfdb19b2d43308d4974f5ad4a21fad007faa0518fe5bc4a0fc4f57422689a161dc27b82073403cee0e29ebf6ccb75d0ec4aeb3');
+const text = await response.text();
+
+// Parse CSV manually
+const lines = text.trim().split('\\n');
+const headers = lines[0].split(',');
+const seattle = lines.slice(1).map(line => {
+  const values = line.split(',');
+  const obj = {};
+  headers.forEach((h, i) => {
+    if (h === 'date') obj[h] = new Date(values[i]);
+    else obj[h] = parseFloat(values[i]) || values[i];
+  });
+  return obj;
+}).filter(d => d.date && !isNaN(d.temp_max));
+
+return Plot.plot({
+  width: 800,
+  height: 400,
+  padding: 0,
+  y: {
+    tickFormat: Plot.formatMonth("en", "short"),
+    label: "Month"
+  },
+  x: { label: "Day of Month" },
+  color: {
+    scheme: "YlOrRd",
+    legend: true,
+    label: "Max Temp (°F)"
+  },
+  marks: [
+    Plot.cell(seattle, Plot.group({fill: "max"}, {
+      x: d => d.date.getUTCDate(),
+      y: d => d.date.getUTCMonth(),
+      fill: "temp_max",
+      inset: 0.5
+    }))
+  ]
+});`,
+
+  simpsonsReal: `// Simpsons Episode Ratings - Real IMDB Data
+const response = await fetch('https://static.observableusercontent.com/files/f0aaa8353b80ce8d9261a3fcf5c489f90c4c0c9a4f9f76e3d220d21f181daa69c2d3517e520633540ea763d08abce81b99089f5611b55ba1ffc7f2be4005f70c');
+const text = await response.text();
+const simpsons = d3.csvParse(text, d3.autoType);
+
+return Plot.plot({
+  width: 800,
+  height: 600,
+  padding: 0,
+  grid: true,
+  x: { axis: "top", label: "Season" },
+  y: { label: "Episode" },
+  color: { type: "linear", scheme: "PiYG", legend: true, label: "IMDB Rating" },
+  marks: [
+    Plot.cell(simpsons, { x: "season", y: "number_in_season", fill: "imdb_rating", inset: 0.5 }),
+    Plot.text(simpsons, { x: "season", y: "number_in_season", text: d => d.imdb_rating?.toFixed(1), fill: "black", title: "title" })
+  ]
+});`,
+
+  finiteState: `// Finite State Machine Graph
+// Define transition matrix [A, B, C]
+const matrix = [[3, 2, 5], [1, 7, 2], [1, 1, 8]];
+
+// Calculate node positions in a circle
+const nodes = matrix.map((m, i) => {
+  const angle = ((2 - i) * 2 * Math.PI) / matrix.length;
+  return [Math.cos(angle) * 100, Math.sin(angle) * 100];
+});
+
+// Create edges with source, target, and value
+const edges = matrix.flatMap((m, i) =>
+  m.map((value, j) => ([nodes[i], nodes[j], value]))
+);
+
+return Plot.plot({
+  inset: 60,
+  aspectRatio: 1,
+  axis: null,
+  marks: [
+    Plot.dot(nodes, { r: 40 }),
+    Plot.arrow(edges, {
+      x1: ([[x1]]) => x1,
+      y1: ([[, y1]]) => y1,
+      x2: ([, [x2]]) => x2,
+      y2: ([, [, y2]]) => y2,
+      bend: true,
+      strokeWidth: ([,, value]) => value,
+      strokeLinejoin: "miter",
+      headLength: 24,
+      inset: 48
+    }),
+    Plot.text(nodes, {
+      text: ["A", "B", "C"],
+      dy: 12,
+      fontSize: 16
+    }),
+    Plot.text(edges, {
+      x: ([[x1, y1], [x2, y2]]) => (x1 + x2) / 2 + (y1 - y2) * 0.15,
+      y: ([[x1, y1], [x2, y2]]) => (y1 + y2) / 2 - (x1 - x2) * 0.15,
+      text: ([,, value]) => value,
+      fontSize: 12
+    })
+  ]
+});`,
+
+  trafficHeatmap: `// Highway Traffic Heatmap - Sorted by Median
+const response = await fetch('https://static.observableusercontent.com/files/609a91fa3908394198a9b2592b8432a798332e9a140a8d5f9c864615e3f18b2e822badadc579c06b394bb1396a20f064d72123b718354b829978b2d4782bd5c9');
+const text = await response.text();
+
+// Parse CSV
+const lines = text.trim().split('\\n');
+const headers = lines[0].split(',');
+const traffic = lines.slice(1).map(line => {
+  const values = line.split(',');
+  const obj = {};
+  headers.forEach((h, i) => {
+    if (h === 'date') obj[h] = new Date(values[i]);
+    else obj[h] = isNaN(parseFloat(values[i])) ? values[i] : parseFloat(values[i]);
+  });
+  return obj;
+}).filter(d => d.date && d.vehicles);
+
+return Plot.plot({
+  marginLeft: 120,
+  padding: 0,
+  y: { label: null },
+  color: { legend: true, zero: true },
+  marks: [
+    Plot.cell(
+      traffic,
+      Plot.group(
+        { fill: "median" },
+        {
+          x: d => d.date.getUTCHours(),
+          y: "location",
+          fill: "vehicles",
+          inset: 0.5,
+          sort: { y: "fill" }
+        }
+      )
+    )
+  ]
+});`,
+
+  stockComparison: `// Stock Price Comparison
+const goog = [];
+const aapl = [];
+const startDate = new Date(2023, 0, 1);
+
+for (let i = 0; i < 365; i++) {
+  const date = new Date(startDate);
+  date.setDate(startDate.getDate() + i);
+
+  goog.push({
+    Date: date,
+    Close: 100 + Math.random() * 50 + i * 0.1
+  });
+
+  aapl.push({
+    Date: date,
+    Close: 150 + Math.random() * 40 + i * 0.15
+  });
+}
+
+return Plot.plot({
+  width: 800,
+  height: 400,
+  grid: true,
+  marks: [
+    Plot.ruleY([0]),
+    Plot.lineY(goog, {x: "Date", y: "Close", stroke: "red", tip: true}),
+    Plot.lineY(aapl, {x: "Date", y: "Close", stroke: "blue"})
+  ],
+  color: {
+    legend: true,
+    domain: ["GOOG", "AAPL"],
+    range: ["red", "blue"]
+  }
+});`,
+
+  phageKillCurve: `// Interactive Phage-Bacteria Heatmap with Linked Kill Curve
+// Click on a heatmap cell to see the corresponding kill curve
+// This demonstrates linked visualizations in a single cell
+
+// Load data
+const response = await fetch('/data/phage-heatmap-full.json');
+const data = await response.json();
+
+// Generate kill curve data based on interaction strength
+function generateKillCurveData(strength) {
+  const timePoints = Array.from({length: 41}, (_, i) => i/10);
+  const data = [];
+  const initialOD = 0.2;
+  const maxOD = 1.8;
+  const growthRate = 1.2;
+  const lagTime = 0.5;
+
+  timePoints.forEach(t => {
+    const controlGrowth = initialOD + (maxOD - initialOD) * (1 - Math.exp(-growthRate * Math.max(0, t - lagTime)));
+    let od;
+    if (strength === 0) {
+      od = controlGrowth;
+    } else if (strength >= 0.99) {
+      od = t < lagTime ? initialOD : initialOD * Math.exp(-3 * (t - lagTime));
+    } else {
+      const normalGrowth = initialOD + (maxOD - initialOD) * (1 - Math.exp(-growthRate * Math.max(0, t - lagTime)));
+      const suppressionFactor = Math.pow(strength, 2);
+      const maxSuppression = 1 - (0.9 * suppressionFactor);
+      od = normalGrowth * (maxSuppression + (1 - maxSuppression) * Math.exp(-strength * Math.max(0, t - lagTime)));
+    }
+    if (strength > 0 && strength < 0.99) {
+      od *= (1 + (Math.random() - 0.5) * 0.02);
+    }
+    od = Math.max(0.01, Math.min(od, maxOD));
+    data.push({ time: t, od: od, control: controlGrowth });
+  });
+  return data;
+}
+
+// Create container
+const container = document.createElement('div');
+
+// Create heatmap
+const heatmapPlot = Plot.plot({
+  marginLeft: 120,
+  marginBottom: 100,
+  padding: 0,
+  x: { label: "Bacterial Strain", tickRotate: -45 },
+  y: { label: "Phage" },
+  marks: [
+    Plot.rect(data, { x: "bacteria", y: "phage", fill: "value", inset: 0.5 }),
+    Plot.rect(data, Plot.pointer({
+      x: "bacteria", y: "phage", fillOpacity: 0, inset: 0.5,
+      channels: { value: "value", phage: "phage", bacteria: "bacteria" }
+    })),
+    Plot.text(data, {
+      x: "bacteria", y: "phage", text: d => d.value.toFixed(2),
+      fontSize: 8, fill: d => d.value > 0.5 ? "white" : "black"
+    })
+  ],
+  color: { scheme: "YlOrRd", legend: true, label: "Interaction Strength", domain: [0, 1] }
+});
+
+// Kill curve container
+const killCurveDiv = document.createElement('div');
+killCurveDiv.style.marginTop = '20px';
+killCurveDiv.innerHTML = '<p style="color: #666; font-style: italic;">Click on a heatmap cell to see the kill curve</p>';
+
+// Add event listener for clicks
+heatmapPlot.addEventListener("input", () => {
+  if (!heatmapPlot.value) return;
+  const pt = heatmapPlot.value;
+  const killData = generateKillCurveData(pt.value);
+
+  const killPlot = Plot.plot({
+    marginLeft: 60,
+    marginBottom: 40,
+    height: 300,
+    width: 600,
+    y: { label: "Optical Density (OD600)", domain: [0, 2], grid: true },
+    x: { label: "Time (hours)", domain: [0, 4], grid: true },
+    marks: [
+      Plot.line(killData, { x: "time", y: "control", stroke: "black", strokeDasharray: "4 4" }),
+      Plot.dot(killData, { x: "time", y: "control", fill: "black", r: 2 }),
+      Plot.line(killData, { x: "time", y: "od", stroke: "red" }),
+      Plot.dot(killData, { x: "time", y: "od", fill: "red", r: 2 })
+    ],
+    title: pt.phage + " vs " + pt.bacteria + " (Strength: " + pt.value.toFixed(2) + ")"
+  });
+
+  killCurveDiv.innerHTML = '';
+  killCurveDiv.appendChild(killPlot);
+});
+
+container.appendChild(heatmapPlot);
+container.appendChild(killCurveDiv);
+return container;`,
+
+  arcDiagram: `// Arc Diagram - Les Miserables Character Relationships
+// Dynamically loads data from /data/les-miserables.json
+const response = await fetch('/data/les-miserables.json');
+const sampleData = await response.json();
+
+const samegroup = (() => {
+  const groups = new Map(sampleData.nodes.map((d) => [d.id, d.group]));
+  return ({source, target}) => {
+    const sourceGroup = groups.get(source);
+    const targetGroup = groups.get(target);
+    return sourceGroup === targetGroup ? sourceGroup : null;
+  };
+})();
+
+return Plot.plot({
+  height: 1000,
+  marginLeft: 100,
+  axis: null,
+  x: {domain: [0, 1]},
+  color: {domain: d3.range(6), unknown: "#ccc"},
+  marks: [
+    Plot.dot(sampleData.nodes, {
+      x: 0,
+      y: "id",
+      fill: "group",
+      sort: {y: "fill"}
+    }),
+    Plot.text(sampleData.nodes, {
+      x: 0,
+      y: "id",
+      text: "id",
+      textAnchor: "end",
+      dx: -6,
+      fill: "group"
+    }),
+    Plot.arrow(sampleData.links, {
+      x: 0,
+      y1: "source",
+      y2: "target",
+      sweep: "-y",
+      bend: 90,
+      headLength: 0,
+      stroke: samegroup,
+      sort: samegroup,
+      reverse: true
+    })
+  ]
+});`,
+
+  chordDiagram: `// Chord Diagram - Rock Paper Scissors Transitions
+// Shows directed transitions between game outcomes
+const matrix = [
+  [0, 30, 25],  // Rock beats Scissors, loses to Paper
+  [25, 0, 35],  // Paper beats Rock, loses to Scissors
+  [30, 20, 0]   // Scissors beats Paper, loses to Rock
+];
+const names = ["Rock", "Paper", "Scissors"];
+const colors = ["#e15759", "#4e79a7", "#59a14f"];
+
+// Flatten matrix into directed links
+const links = [];
+matrix.forEach((row, i) => {
+  row.forEach((value, j) => {
+    if (value > 0) {
+      links.push({ source: names[i], target: names[j], value });
+    }
+  });
+});
+
+// Calculate totals for each node
+const totals = names.map((name, i) => ({
+  name,
+  total: matrix[i].reduce((a, b) => a + b, 0) + matrix.reduce((a, row) => a + row[i], 0),
+  color: colors[i]
+}));
+
+// Position nodes in a circle
+const radius = 150;
+const centerX = 200;
+const centerY = 200;
+const positioned = totals.map((d, i) => {
+  const angle = (i * 2 * Math.PI / 3) - Math.PI / 2;
+  return {
+    ...d,
+    x: centerX + Math.cos(angle) * radius,
+    y: centerY + Math.sin(angle) * radius,
+    angle
+  };
+});
+
+const nodeMap = new Map(positioned.map(d => [d.name, d]));
+
+return Plot.plot({
+  width: 400,
+  height: 400,
+  x: { axis: null, domain: [0, 400] },
+  y: { axis: null, domain: [0, 400] },
+  marks: [
+    // Draw curved links
+    Plot.link(links, {
+      x1: d => nodeMap.get(d.source).x,
+      y1: d => nodeMap.get(d.source).y,
+      x2: d => nodeMap.get(d.target).x,
+      y2: d => nodeMap.get(d.target).y,
+      stroke: d => nodeMap.get(d.source).color,
+      strokeWidth: d => d.value / 5,
+      strokeOpacity: 0.6,
+      curve: "bump-x"
+    }),
+    // Draw nodes
+    Plot.dot(positioned, {
+      x: "x",
+      y: "y",
+      r: d => 20 + d.total / 10,
+      fill: "color",
+      stroke: "white",
+      strokeWidth: 2
+    }),
+    // Labels
+    Plot.text(positioned, {
+      x: d => d.x + Math.cos(d.angle) * 50,
+      y: d => d.y + Math.sin(d.angle) * 50,
+      text: "name",
+      fontSize: 14,
+      fontWeight: "bold"
+    })
+  ]
+});`,
+
+  vaccines: `// The Impact of Vaccines - All Diseases
+// A recreation of a WSJ graphic by Tynan DeBold and Dov Friedman
+const response = await fetch('https://static.observableusercontent.com/files/b6f6442d639b2aa66deada04456cbba543479325a2e2e22eac7f7dcd0265bc5bff81206b1635fdf775aec6662f2df8605386f5e680c146c1d4c0c11dac5c5851');
+const rawData = await response.json();
+
+const states = ["Alaska", "Ala.", "Ark.", "Ariz.", "Calif.", "Colo.", "Conn.", "D.C.", "Del.", "Fla.", "Ga.", "Hawaii", "Iowa", "Idaho", "Ill.", "Ind.", "Kan.", "Ky.", "La.", "Mass.", "Md.", "Maine", "Mich.", "Minn.", "Mo.", "Miss.", "Mont.", "N.C.", "N.D.", "Neb.", "N.H.", "N.J.", "N.M", "Nev.", "N.Y.", "Ohio", "Okla.", "Ore.", "Pa.", "R.I.", "S.C.", "S.D.", "Tenn.", "Texas", "Utah", "Va.", "Vt.", "Wash.", "Wis.", "W.Va.", "Wyo."];
+
+// Transform data for all diseases
+const vaccines = rawData.flatMap(({title: disease, data: {values: {data}}}) =>
+  data.map(([date, stateIndex, cases]) => ({
+    disease,
+    date: new Date(date + '-01-01'),
+    state: states[stateIndex],
+    cases
+  }))
+);
+
+const introductions = rawData.map(({title: disease, data: {chart_options: {vaccine_year}}}) => ({
+  disease,
+  date: new Date(Date.UTC(vaccine_year, (vaccine_year % 1) * 12, 1))
+}));
+
+const diseases = [...new Set(vaccines.map(d => d.disease))];
+
+// Create a plot for each disease
+const plots = diseases.map(disease => {
+  return Plot.plot({
+    width: 800,
+    height: 930,
+    marginBottom: 30,
+    padding: 0,
+    round: false,
+    label: null,
+    title: disease,
+    x: {axis: "top"},
+    color: {
+      scheme: "purd",
+      legend: true,
+      type: "sqrt",
+      label: "Cases per 100,000 people"
+    },
+    marks: [
+      Plot.barX(vaccines.filter(d => d.disease === disease), {
+        x: "date",
+        y: "state",
+        interval: "year",
+        inset: 0.5,
+        fill: "cases",
+        title: d => d.cases + " cases per 100,000"
+      }),
+      Plot.ruleX([introductions.find(d => d.disease === disease)], {
+        x: "date",
+        stroke: "red"
+      }),
+      Plot.text([introductions.find(d => d.disease === disease)], {
+        x: "date",
+        dy: 4,
+        lineAnchor: "top",
+        frameAnchor: "bottom",
+        text: d => d.date.getUTCFullYear() + " — Vaccine introduced"
+      })
+    ]
+  });
+});
+
+return htl.html\`<div style="display: flex; flex-direction: column; gap: 2rem;">\${plots}</div>\`;`,
+
+  sortedHeatmap: `// Highway Traffic Heatmap - Sorted by Median Volume
+const response = await fetch('https://static.observableusercontent.com/files/609a91fa3908394198a9b2592b8432a798332e9a140a8d5f9c864615e3f18b2e822badadc579c06b394bb1396a20f064d72123b718354b829978b2d4782bd5c9');
+const text = await response.text();
+const traffic = d3.csvParse(text, d3.autoType);
+
+return Plot.plot({
+  marginLeft: 120,
+  padding: 0,
+  y: { label: null },
+  color: {
+    legend: true,
+    zero: true,
+    label: "Vehicles"
+  },
+  marks: [
+    Plot.cell(
+      traffic,
+      Plot.group(
+        { fill: "median" },
+        {
+          x: d => d.date.getUTCHours(),
+          y: "location",
+          fill: "vehicles",
+          inset: 0.5,
+          sort: { y: "fill" }
+        }
+      )
+    )
+  ]
+});`,
+
+  finiteStateMachine: `// Finite State Machine - Traffic Light
+const states = [
+  { id: "red", label: "Red", color: "#e15759" },
+  { id: "yellow", label: "Yellow", color: "#f28e2c" },
+  { id: "green", label: "Green", color: "#59a14f" }
+];
+
+const transitions = [
+  { from: "red", to: "green", label: "timer" },
+  { from: "green", to: "yellow", label: "timer" },
+  { from: "yellow", to: "red", label: "timer" }
+];
+
+// Position states in a circle
+const radius = 120;
+const centerX = 200;
+const centerY = 180;
+
+const positioned = states.map((s, i) => {
+  const angle = (i * 2 * Math.PI / 3) - Math.PI / 2;
+  return {
+    ...s,
+    x: centerX + Math.cos(angle) * radius,
+    y: centerY + Math.sin(angle) * radius,
+    angle
+  };
+});
+
+const stateMap = new Map(positioned.map(s => [s.id, s]));
+
+const links = transitions.map(t => {
+  const from = stateMap.get(t.from);
+  const to = stateMap.get(t.to);
+  return {
+    ...t,
+    x1: from.x,
+    y1: from.y,
+    x2: to.x,
+    y2: to.y,
+    midX: (from.x + to.x) / 2,
+    midY: (from.y + to.y) / 2 - 20
+  };
+});
+
+return Plot.plot({
+  width: 400,
+  height: 360,
+  x: { axis: null, domain: [0, 400] },
+  y: { axis: null, domain: [0, 360] },
+  marks: [
+    // Curved transitions
+    Plot.link(links, {
+      x1: "x1",
+      y1: "y1",
+      x2: "x2",
+      y2: "y2",
+      stroke: "#666",
+      strokeWidth: 2,
+      curve: "bump-x",
+      markerEnd: "arrow"
+    }),
+    // Transition labels
+    Plot.text(links, {
+      x: "midX",
+      y: "midY",
+      text: "label",
+      fontSize: 10,
+      fill: "#666"
+    }),
+    // State circles
+    Plot.dot(positioned, {
+      x: "x",
+      y: "y",
+      r: 35,
+      fill: "color",
+      stroke: "white",
+      strokeWidth: 3
+    }),
+    // State labels
+    Plot.text(positioned, {
+      x: "x",
+      y: "y",
+      text: "label",
+      fill: "white",
+      fontWeight: "bold",
+      fontSize: 14
+    })
+  ]
+});`,
+
+  hierarchicalEdgeBundle: `// Hierarchical Edge Bundle - Les Miserables
+// Dynamically loads data from /data/les-miserables.json
+const response = await fetch('/data/les-miserables.json');
+const sampleData = await response.json();
+
+const samegroup = (() => {
+  const groups = new Map(sampleData.nodes.map((d) => [d.id, d.group]));
+  return ({source, target}) => {
+    const sourceGroup = groups.get(source);
+    const targetGroup = groups.get(target);
+    return sourceGroup === targetGroup ? sourceGroup : null;
+  };
+})();
+
+return Plot.plot({
+  height: 1000,
+  marginLeft: 100,
+  axis: null,
+  x: {domain: [0, 1]},
+  color: {domain: d3.range(6), unknown: "#ccc"},
+  marks: [
+    Plot.dot(sampleData.nodes, {
+      x: 0,
+      y: "id",
+      fill: "group",
+      sort: {y: "fill"}
+    }),
+    Plot.text(sampleData.nodes, {
+      x: 0,
+      y: "id",
+      text: "id",
+      textAnchor: "end",
+      dx: -6,
+      fill: "group"
+    }),
+    Plot.arrow(sampleData.links, {
+      x: 0,
+      y1: "source",
+      y2: "target",
+      sweep: "-y",
+      bend: 90,
+      headLength: 0,
+      stroke: samegroup,
+      sort: samegroup,
+      reverse: true
+    })
+  ]
+});`,
+
+  chordDiagramD3: `// Chord Diagram - Rock Paper Scissors Plus (D3)
+// Dynamically loads data from /data/chord-rps.json
+const response = await fetch('/data/chord-rps.json');
+const { names, links } = await response.json();
+
+const width = 800;
+const height = width;
+const innerRadius = Math.min(width, height) * 0.5 - 90;
+const outerRadius = innerRadius + 10;
+
+const index = new Map(names.map((name, i) => [name, i]));
+const matrix = Array.from(index, () => new Array(names.length).fill(0));
+for (const {source, target, value} of links) {
+  matrix[index.get(source)][index.get(target)] += value;
+}
+
+const chord = d3.chordDirected()
+  .padAngle(10 / innerRadius)
+  .sortSubgroups(d3.descending)
+  .sortChords(d3.descending);
+
+const arc = d3.arc().innerRadius(innerRadius).outerRadius(outerRadius);
+const ribbon = d3.ribbonArrow().radius(innerRadius - 1).padAngle(1 / innerRadius);
+const colors = d3.quantize(d3.interpolateRainbow, names.length);
+
+const svg = d3.create("svg")
+  .attr("width", width)
+  .attr("height", height)
+  .attr("viewBox", [-width/2, -height/2, width, height])
+  .attr("style", "width: 100%; height: auto; font: 10px sans-serif;");
+
+const chords = chord(matrix);
+
+const group = svg.append("g").selectAll().data(chords.groups).join("g");
+group.append("path").attr("fill", d => colors[d.index]).attr("d", arc);
+group.append("text")
+  .each(d => (d.angle = (d.startAngle + d.endAngle) / 2))
+  .attr("dy", "0.35em")
+  .attr("transform", d => \`rotate(\${d.angle * 180/Math.PI - 90}) translate(\${outerRadius + 5}) \${d.angle > Math.PI ? "rotate(180)" : ""}\`)
+  .attr("text-anchor", d => d.angle > Math.PI ? "end" : null)
+  .text(d => names[d.index]);
+
+svg.append("g")
+  .attr("fill-opacity", 0.75)
+  .selectAll()
+  .data(chords)
+  .join("path")
+  .style("mix-blend-mode", "multiply")
+  .attr("fill", d => colors[d.target.index])
+  .attr("d", ribbon);
+
+return svg.node();`,
+
+  gaiaDuckDB: `// Gaia Star Catalog - DuckDB + Parquet
+// Loads and visualizes star positions from a parquet file
+const db = await celine.library.DuckDBClient().of();
+
+await db.sql\`
+  CREATE TABLE gaia AS
+  SELECT * FROM read_parquet('https://maxbo.me/celine/static/gaia-sample.parquet')
+\`;
+
+const bins = await db.sql\`
+  SELECT
+    floor(ra / 2) * 2 + 1 AS ra,
+    floor(dec / 2) * 2 + 1 AS dec,
+    count() AS count
+  FROM gaia
+  GROUP BY 1, 2
+\`;
+
+return Plot.plot({
+  aspectRatio: 1,
+  width: 600,
+  x: { domain: [0, 360], label: "Right Ascension (°)" },
+  y: { domain: [-90, 90], label: "Declination (°)" },
+  color: { scheme: "turbo", legend: true, label: "Star Count" },
+  marks: [
+    Plot.frame({ fill: "#000" }),
+    Plot.raster(bins, {
+      x: "ra",
+      y: "dec",
+      fill: "count",
+      width: 360 / 2,
+      height: 180 / 2,
+      imageRendering: "pixelated"
+    })
+  ]
+});`,
+
+  volcanoPlot: `// Volcano Plot - Protein Expression Analysis
+// Shows log2 fold change vs -log10 p-value with diverging color scheme
+const n = 800;
+const data = [];
+
+// Generate realistic volcano plot data
+for (let i = 0; i < n; i++) {
+  let log2FoldChange, neglog10pval;
+
+  if (Math.random() < 0.7) {
+    // Majority: low fold change, variable p-values
+    log2FoldChange = (Math.random() - 0.5) * 2;
+    neglog10pval = Math.random() * 2;
+  } else if (Math.random() < 0.5) {
+    // Some differentially expressed genes
+    log2FoldChange = (Math.random() > 0.5 ? 1 : -1) * (1 + Math.random() * 3);
+    neglog10pval = 1 + Math.random() * 3;
+  } else {
+    // Highly significant genes
+    log2FoldChange = (Math.random() > 0.5 ? 1 : -1) * (2 + Math.random() * 2);
+    neglog10pval = 2 + Math.random() * 4;
+  }
+
+  data.push({
+    Label: "Protein_" + (i + 1),
+    log2FoldChange,
+    neglog10pval
+  });
+}
+
+// Calculate max values for symmetric axes
+const maxValue = Math.max(
+  Math.max(...data.map(d => d.log2FoldChange)),
+  Math.abs(Math.min(...data.map(d => d.log2FoldChange)))
+);
+const maxYValue = Math.ceil(Math.max(...data.map(d => d.neglog10pval)));
+
+return Plot.plot({
+  width: 700,
+  height: 500,
+  margin: 50,
+  grid: true,
+  x: {
+    domain: [-maxValue, maxValue],
+    label: "log2 Fold Change",
+    nice: true
+  },
+  y: {
+    domain: [0, maxYValue],
+    label: "-log10(pValue)",
+    nice: true
+  },
+  color: {
+    type: "diverging",
+    scheme: "BuRd",
+    domain: [-maxValue, maxValue],
+    legend: true
+  },
+  marks: [
+    Plot.ruleX([0]),
+    Plot.text(
+      [
+        {x: -maxValue/2, y: maxYValue, text: "Down Regulated"},
+        {x: maxValue/2, y: maxYValue, text: "Up Regulated"}
+      ],
+      { x: "x", y: "y", text: "text", fontSize: 14, dy: -10 }
+    ),
+    Plot.dot(data, {
+      x: "log2FoldChange",
+      y: "neglog10pval",
+      stroke: "log2FoldChange",
+      fill: "log2FoldChange",
+      opacity: 0.7,
+      r: 3,
+      tip: true,
+      title: d => d.Label + " | -log10(pValue): " + d.neglog10pval.toFixed(2) + " | log2FC: " + d.log2FoldChange.toFixed(2)
+    })
+  ]
+});`,
+
+  uvHeatmap: `// UV Heatmap - Phage-Bacteria Interactions (unipept-visualizations)
+// Dynamically loads data from /data/uv-heatmap.json
+const uv = await import('https://esm.sh/unipept-visualizations@2.0.8');
+
+// Fetch data from server
+const response = await fetch('/data/uv-heatmap.json');
+const { rows, cols, grid } = await response.json();
+
+// Create container
+const container = document.createElement('div');
+container.style.cssText = 'min-width: 600px; min-height: 400px;';
+
+// Create heatmap after container is in DOM
+setTimeout(() => {
+  new uv.default.Heatmap(container, grid, rows, cols, {
+    height: 500,
+    width: 600,
+    showLegend: true,
+    onClick: (row, col) => console.log(\`Clicked: \${rows[row]}, \${cols[col]}, Value: \${grid[row][col]}\`)
+  });
+}, 100);
+
+return container;`,
+
+  sqliteDemo: `// SQLite Demo - Chinook Database
+// Query a SQLite database directly in the browser
+const url = "https://maxbo.me/celine/static/chinook.db";
+const db = await SQLiteClient.open(url);
+const tracks = db.sql\`SELECT * FROM tracks WHERE Milliseconds < 500000 LIMIT 100\`;
+
+return Plot.plot({
+  width: 700,
+  height: 400,
+  margin: 40,
+  x: { label: "Track Length (ms)", nice: true },
+  y: { label: "Count" },
+  marks: [
+    Plot.rectY(tracks, Plot.binX({ y: "count" }, { x: "Milliseconds", tip: true })),
+    Plot.ruleY([0])
+  ]
+});`,
+
+  pyodideDemo: `// Pyodide Demo - Python in the Browser
+// Run Python code using WebAssembly
+const { loadPyodide } = await import('https://cdn.jsdelivr.net/pyodide/v0.26.3/full/pyodide.mjs');
+
+const pyodide = await loadPyodide();
+await pyodide.loadPackage(['numpy']);
+
+const result = pyodide.runPython(\`
+import numpy as np
+
+# Generate some statistics
+x = np.random.randn(1000)
+stats = {
+    'mean': float(x.mean()),
+    'std': float(x.std()),
+    'min': float(x.min()),
+    'max': float(x.max())
+}
+
+f"Mean: {stats['mean']:.4f}, Std: {stats['std']:.4f}, Range: [{stats['min']:.2f}, {stats['max']:.2f}]"
+\`);
+
+return htl.html\`<div class="p-4 bg-blue-50 rounded">
+  <h3 class="font-bold">Python Result:</h3>
+  <pre>\${result}</pre>
+</div>\`;`,
+
+  webRDemo: `// WebR Demo - R Statistical Computing in Browser
+// Run R code using WebAssembly
+const { WebR } = await import('https://webr.r-wasm.org/latest/webr.mjs');
+
+const webR = new WebR();
+await webR.init();
+
+const shelter = await new webR.Shelter();
+const capture = await shelter.captureR(\`
+fit <- lm(mpg ~ am, data=mtcars)
+print(summary(fit))
+\`);
+
+const output = capture.output.map(d => d.data).join('\\n');
+
+return htl.html\`<div class="p-4 bg-green-50 rounded">
+  <h3 class="font-bold mb-2">R Linear Regression - mtcars</h3>
+  <pre class="text-xs overflow-x-auto">\${output}</pre>
+</div>\`;`,
+
+  leafletMap: `// Leaflet Map - Interactive Maps
+// Using OpenStreetMap tiles
+const L = await celine.library.L();
+
+const container = htl.html\`<div id="map-\${Date.now()}" style="height: 400px; width: 100%;"></div>\`;
+
+// Need to wait for container to be in DOM
+setTimeout(() => {
+  const map = L.map(container).setView([-33.8688, 151.2093], 13);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors'
+  }).addTo(map);
+
+  L.marker([-33.8688, 151.2093])
+    .addTo(map)
+    .bindPopup('Sydney Opera House')
+    .openPopup();
+}, 100);
+
+return container;`,
+
+  mermaidDiagram: `// Mermaid Diagram - Flowcharts and More
+// Create diagrams from text definitions
+const mermaid = await celine.library.mermaid();
+
+return mermaid\`
+graph TD;
+  A[Start] --> B{Is it working?};
+  B -->|Yes| C[Great!];
+  B -->|No| D[Debug];
+  D --> B;
+  C --> E[Ship it!];
+\`;`,
+
+  graphvizDot: `// Graphviz - Graph Visualization
+// Create directed graphs using DOT language
+const dot = await celine.library.dot();
+
+return dot\`
+digraph G {
+  rankdir = LR
+  node [shape=box, style=filled, fillcolor=lightblue]
+
+  Frontend -> API
+  API -> Database
+  API -> Cache
+  Cache -> Database
+  Frontend -> CDN
+  CDN -> Static
+}
+\`;`,
+
+  texEquation: `// TeX Equations - Mathematical Typesetting
+// Render LaTeX equations using KaTeX
+const tex = await celine.library.tex();
+
+const equations = [
+  tex\`E = mc^2\`,
+  tex\`\\frac{\\partial f}{\\partial x} = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}\`,
+  tex\`\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}\`,
+  tex\`\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}\`
+];
+
+return htl.html\`<div class="space-y-4">
+  <h3 class="font-bold">Famous Equations:</h3>
+  \${equations.map(eq => htl.html\`<div class="p-2">\${eq}</div>\`)}
+</div>\`;`,
+
+  markdownDemo: `// Markdown Rendering - Rich Text
+// Render markdown with tables and formatting
+const md = await celine.library.md();
+
+const elements = [
+  { symbol: "Co", name: "Cobalt", number: 27 },
+  { symbol: "Cu", name: "Copper", number: 29 },
+  { symbol: "Sn", name: "Tin", number: 50 },
+  { symbol: "Pb", name: "Lead", number: 82 }
+];
+
+return md\`
+## Periodic Table Elements
+
+| Name | Symbol | Atomic Number |
+|------|--------|---------------|
+\${elements.map(e => \`| \${e.name} | \${e.symbol} | \${e.number} |\`).join('\\n')}
+
+> These are some common elements used in electronics and metallurgy.
+\`;`,
+
+  penroseSets: `// Penrose Diagram - Set Theory Visualization
+// Create beautiful mathematical diagrams
+const penrose = await import('https://ga.jspm.io/npm:@penrose/core@3.2.0/dist/bundle/index.js');
+
+const trio = {
+  substance: \`Set A, B, C
+Subset(B, A)
+Subset(C, A)
+Disjoint(B, C)
+AutoLabel All\`,
+  style: \`canvas {
+  width = 400
+  height = 300
+}
+forall Set x {
+  shape x.icon = Circle { }
+  shape x.text = Equation {
+    string: x.label
+    fontSize: "24px"
+  }
+  ensure contains(x.icon, x.text)
+  encourage norm(x.text.center - x.icon.center) == 0
+  layer x.text above x.icon
+}
+forall Set x; Set y where Subset(x, y) {
+  ensure disjoint(y.text, x.icon, 10)
+  ensure contains(y.icon, x.icon, 5)
+  layer x.icon above y.icon
+}
+forall Set x; Set y where Disjoint(x, y) {
+  ensure disjoint(x.icon, y.icon)
+}\`,
+  domain: \`type Set
+predicate Disjoint(Set s1, Set s2)
+predicate Subset(Set s1, Set s2)\`,
+  variation: "demo"
+};
+
+await celine.library.Promises.delay(500);
+const compiled = await penrose.compile(trio);
+if (compiled.isErr()) return compiled.error;
+const optimized = penrose.optimize(compiled.value);
+if (optimized.isErr()) return optimized.error;
+return penrose.toSVG(optimized.value);`,
+
+  bloomInteractive: `// Bloom - Interactive Optimization Diagrams
+// Drag the circles to see constraint solving in action
+const bloom = await import('https://penrose.cs.cmu.edu/bloom.min.js');
+
+const CANVAS_WIDTH = 400;
+const CANVAS_HEIGHT = 200;
+
+const db = new bloom.DiagramBuilder(bloom.canvas(CANVAS_WIDTH, CANVAS_HEIGHT), "demo", 1);
+const { type, predicate, forall, forallWhere, ensure, circle, line } = db;
+
+const pointRad = 25;
+const pointMargin = 10;
+
+const Point = type();
+const Arrow = type();
+const Connects = predicate();
+
+const p1 = Point();
+const p2 = Point();
+const p3 = Point();
+const arrow1 = Arrow();
+const arrow2 = Arrow();
+Connects(arrow1, p1, p2);
+Connects(arrow2, p2, p3);
+
+forall({ p: Point }, ({ p }) => {
+  p.icon = circle({ r: pointRad, drag: true });
+});
+
+forallWhere(
+  { a: Arrow, p: Point, q: Point },
+  ({ a, p, q }) => Connects.test(a, p, q),
+  ({ a, p, q }) => {
+    const pq = bloom.ops.vsub(q.icon.center, p.icon.center);
+    const pqNorm = bloom.ops.vnormalize(pq);
+    const pStart = bloom.ops.vmul(pointRad + pointMargin, pqNorm);
+    const start = bloom.ops.vadd(p.icon.center, pStart);
+    const end = bloom.ops.vsub(q.icon.center, pStart);
+    a.icon = line({ start, end, endArrowhead: "straight" });
+    ensure(bloom.constraints.greaterThan(
+      bloom.ops.vdist(p.icon.center, q.icon.center),
+      2 * (pointRad + pointMargin) + 20
+    ));
+  }
+);
+
+const diagram = await db.build();
+return htl.html\`<div style="height: \${CANVAS_HEIGHT}px;">
+  <p class="text-sm text-gray-500 mb-2">Drag the circles!</p>
+  \${diagram.getInteractiveElement()}
+</div>\`;`,
+
+  arc: `// Arc Diagram - Les Misérables Character Relationships
+// Loads network data showing character co-appearances
+const response = await fetch('/data/les-miserables.json');
+const data = await response.json();
+
+const samegroup = (() => {
+  const groups = new Map(data.nodes.map((d) => [d.id, d.group]));
+  return ({source, target}) => {
+    const sourceGroup = groups.get(source);
+    const targetGroup = groups.get(target);
+    return sourceGroup === targetGroup ? sourceGroup : null;
+  };
+})();
+
+const plot = Plot.plot({
+  height: 1000,
+  marginLeft: 100,
+  axis: null,
+  x: {domain: [0, 1]},
+  color: {domain: d3.range(6), unknown: "#ccc"},
+  marks: [
+    Plot.dot(data.nodes, {
+      x: 0,
+      y: "id",
+      fill: "group",
+      sort: {y: "fill"}
+    }),
+    Plot.text(data.nodes, {
+      x: 0,
+      y: "id",
+      text: "id",
+      textAnchor: "end",
+      dx: -6,
+      fill: "group"
+    }),
+    Plot.arrow(data.links, {
+      x: 0,
+      y1: "source",
+      y2: "target",
+      sweep: "-y",
+      bend: 90,
+      headLength: 0,
+      stroke: samegroup,
+      sort: samegroup,
+      reverse: true
+    })
+  ]
+});
+
+return htl.html\`<div>
+  <h2 style="margin-bottom: 10px; font-size: 18px; font-weight: bold;">Les Misérables Character Network</h2>
+  \${plot}
+  <p style="margin-top: 5px; font-size: 12px; color: #666;">\${data.nodes.length} characters, \${data.links.length} connections</p>
+</div>\`;`,
+
+  chord: `// Chord Diagram - Rock Paper Scissors Plus
+// Directed chord diagram showing who beats whom
+const response = await fetch('/data/chord-rps.json');
+const { names, links: data } = await response.json();
+
+const width = 600;
+const height = width;
+const innerRadius = Math.min(width, height) * 0.5 - 90;
+const outerRadius = innerRadius + 10;
+
+// Compute matrix
+const index = new Map(names.map((name, i) => [name, i]));
+const matrix = Array.from(index, () => new Array(names.length).fill(0));
+for (const {source, target, value} of data) {
+  matrix[index.get(source)][index.get(target)] += value;
+}
+
+const chord = d3.chordDirected()
+    .padAngle(10 / innerRadius)
+    .sortSubgroups(d3.descending)
+    .sortChords(d3.descending);
+
+const arc = d3.arc()
+    .innerRadius(innerRadius)
+    .outerRadius(outerRadius);
+
+const ribbon = d3.ribbonArrow()
+    .radius(innerRadius - 1)
+    .padAngle(1 / innerRadius);
+
+const colors = d3.quantize(d3.interpolateRainbow, names.length);
+
+const svg = d3.create("svg")
+    .attr("width", width)
+    .attr("height", height)
+    .attr("viewBox", [-width / 2, -height / 2, width, height])
+    .attr("style", "width: 100%; height: auto; font: 10px sans-serif;");
+
+const chords = chord(matrix);
+
+const group = svg.append("g")
+  .selectAll()
+  .data(chords.groups)
+  .join("g");
+
+group.append("path")
+    .attr("fill", d => colors[d.index])
+    .attr("d", arc);
+
+group.append("text")
+    .each(d => (d.angle = (d.startAngle + d.endAngle) / 2))
+    .attr("dy", "0.35em")
+    .attr("transform", d => \`
+      rotate(\${(d.angle * 180 / Math.PI - 90)})
+      translate(\${outerRadius + 5})
+      \${d.angle > Math.PI ? "rotate(180)" : ""}
+    \`)
+    .attr("text-anchor", d => d.angle > Math.PI ? "end" : null)
+    .text(d => names[d.index]);
+
+group.append("title")
+    .text(d => \`\${names[d.index]}
+\${d3.sum(chords, c => (c.source.index === d.index) * c.source.value)} wins →
+\${d3.sum(chords, c => (c.target.index === d.index) * c.source.value)} losses ←\`);
+
+svg.append("g")
+    .attr("fill-opacity", 0.75)
+  .selectAll()
+  .data(chords)
+  .join("path")
+    .style("mix-blend-mode", "multiply")
+    .attr("fill", d => colors[d.target.index])
+    .attr("d", ribbon)
+  .append("title")
+    .text(d => \`\${names[d.source.index]} beats \${names[d.target.index]} (\${d.source.value})\`);
+
+return htl.html\`<div>
+  <h2 style="margin-bottom: 10px; font-size: 18px; font-weight: bold;">Rock Paper Scissors Plus</h2>
+  \${svg.node()}
+  <p style="margin-top: 5px; font-size: 12px; color: #666;">Hover over arcs to see wins/losses</p>
+</div>\`;`,
+
+  hierarchicalEdge: `// Hierarchical Edge Bundling - Flare Package Dependencies
+// Interactive visualization showing module imports with hover highlighting
+const response = await fetch('/data/flare.json');
+const edgeData = await response.json();
+
+function id(node) {
+  return \`\${node.parent ? id(node.parent) + "." : ""}\${node.data.name}\`;
+}
+
+function bilink(root) {
+  const map = new Map(root.leaves().map(d => [id(d), d]));
+  for (const d of root.leaves()) {
+    d.incoming = [];
+    d.outgoing = d.data.imports.map(i => [d, map.get(i)]);
+  }
+  for (const d of root.leaves()) {
+    for (const o of d.outgoing) if (o[1]) o[1].incoming.push(o);
+  }
+  return root;
+}
+
+const width = 954;
+const radius = width / 2;
+const colorin = "#00f";
+const colorout = "#f00";
+const colornone = "#ccc";
+
+const tree = d3.cluster()
+  .size([2 * Math.PI, radius - 100]);
+
+const root = tree(bilink(d3.hierarchy(edgeData)
+  .sort((a, b) => d3.ascending(a.height, b.height) || d3.ascending(a.data.name, b.data.name))));
+
+const svg = d3.create("svg")
+  .attr("width", width)
+  .attr("height", width)
+  .attr("viewBox", [-width / 2, -width / 2, width, width])
+  .attr("style", "max-width: 100%; height: auto; font: 10px sans-serif;");
+
+const line = d3.lineRadial()
+  .curve(d3.curveBundle.beta(0.85))
+  .radius(d => d.y)
+  .angle(d => d.x);
+
+// Links first (drawn behind nodes)
+const link = svg.append("g")
+  .attr("stroke", colornone)
+  .attr("fill", "none")
+  .attr("stroke-opacity", 0.6)
+  .selectAll()
+  .data(root.leaves().flatMap(leaf => leaf.outgoing))
+  .join("path")
+  .attr("d", ([i, o]) => o ? line(i.path(o)) : null)
+  .each(function(d) { d.path = this; });
+
+function overed(event, d) {
+  link.attr("stroke-opacity", 0.1);
+  d3.select(this).attr("font-weight", "bold");
+  d3.selectAll(d.incoming.map(d => d.path)).attr("stroke", colorin).attr("stroke-opacity", 1).raise();
+  d3.selectAll(d.incoming.map(([d]) => d.text)).attr("fill", colorin).attr("font-weight", "bold");
+  d3.selectAll(d.outgoing.map(d => d.path)).attr("stroke", colorout).attr("stroke-opacity", 1).raise();
+  d3.selectAll(d.outgoing.map(([, d]) => d.text)).attr("fill", colorout).attr("font-weight", "bold");
+}
+
+function outed(event, d) {
+  link.attr("stroke-opacity", 0.6).attr("stroke", colornone);
+  d3.select(this).attr("font-weight", null);
+  d3.selectAll(d.incoming.map(([d]) => d.text)).attr("fill", null).attr("font-weight", null);
+  d3.selectAll(d.outgoing.map(([, d]) => d.text)).attr("fill", null).attr("font-weight", null);
+}
+
+const node = svg.append("g")
+  .selectAll()
+  .data(root.leaves())
+  .join("g")
+  .attr("transform", d => \`rotate(\${d.x * 180 / Math.PI - 90}) translate(\${d.y},0)\`)
+  .append("text")
+  .attr("dy", "0.31em")
+  .attr("x", d => d.x < Math.PI ? 6 : -6)
+  .attr("text-anchor", d => d.x < Math.PI ? "start" : "end")
+  .attr("transform", d => d.x >= Math.PI ? "rotate(180)" : null)
+  .text(d => d.data.name)
+  .each(function(d) { d.text = this; })
+  .on("mouseover", overed)
+  .on("mouseout", outed)
+  .call(text => text.append("title").text(d =>
+    [id(d), \`\${d.outgoing.length} outgoing\`, \`\${d.incoming.length} incoming\`].join('\\n')
+  ));
+
+return htl.html\`<div>
+  <h2 style="margin-bottom: 10px; font-size: 18px; font-weight: bold;">Flare Package Dependencies</h2>
+  \${svg.node()}
+  <p style="margin-top: 5px; font-size: 12px; color: #666;">Hover over labels to highlight incoming (blue) and outgoing (red) dependencies</p>
+</div>\`;`,
+
+  hierarchicalEdgeGradient: `// Hierarchical Edge Bundling with Gradient Colors
+// Enhanced version using color gradients along the bundled paths
+const response = await fetch('/data/flare.json');
+const edgeData = await response.json();
+
+function id(node) {
+  return \`\${node.parent ? id(node.parent) + "." : ""}\${node.data.name}\`;
+}
+
+function bilink(root) {
+  const map = new Map(root.leaves().map(d => [id(d), d]));
+  for (const d of root.leaves()) {
+    d.incoming = [];
+    d.outgoing = d.data.imports.map(i => [d, map.get(i)]);
+  }
+  for (const d of root.leaves()) {
+    for (const o of d.outgoing) if (o[1]) o[1].incoming.push(o);
+  }
+  return root;
+}
+
+const width = 954;
+const radius = width / 2;
+
+const tree = d3.cluster()
+  .size([2 * Math.PI, radius - 100]);
+
+const root = tree(bilink(d3.hierarchy(edgeData)
+  .sort((a, b) => d3.ascending(a.height, b.height) || d3.ascending(a.data.name, b.data.name))));
+
+const svg = d3.create("svg")
+  .attr("width", width)
+  .attr("height", width)
+  .attr("viewBox", [-width / 2, -width / 2, width, width])
+  .attr("style", "max-width: 100%; height: auto; font: 10px sans-serif;");
+
+// Color scale for nodes based on angle
+const color = d3.scaleSequential(d3.interpolateRainbow)
+  .domain([0, 2 * Math.PI]);
+
+const line = d3.lineRadial()
+  .curve(d3.curveBundle.beta(0.85))
+  .radius(d => d.y)
+  .angle(d => d.x);
+
+// Create gradient definitions
+const defs = svg.append("defs");
+
+// Links with gradients
+const linkGroup = svg.append("g")
+  .attr("fill", "none")
+  .attr("stroke-opacity", 0.6)
+  .attr("stroke-width", 1.5);
+
+root.leaves().flatMap(leaf => leaf.outgoing).forEach((d, i) => {
+  if (!d[1]) return;
+
+  const gradientId = \`gradient-\${i}\`;
+  const gradient = defs.append("linearGradient")
+    .attr("id", gradientId)
+    .attr("gradientUnits", "userSpaceOnUse");
+
+  const sourceAngle = d[0].x;
+  const targetAngle = d[1].x;
+
+  gradient.append("stop")
+    .attr("offset", "0%")
+    .attr("stop-color", color(sourceAngle));
+  gradient.append("stop")
+    .attr("offset", "100%")
+    .attr("stop-color", color(targetAngle));
+
+  linkGroup.append("path")
+    .attr("d", line(d[0].path(d[1])))
+    .attr("stroke", \`url(#\${gradientId})\`);
+});
+
+// Nodes
+svg.append("g")
+  .selectAll()
+  .data(root.leaves())
+  .join("g")
+  .attr("transform", d => \`rotate(\${d.x * 180 / Math.PI - 90}) translate(\${d.y},0)\`)
+  .append("text")
+  .attr("dy", "0.31em")
+  .attr("x", d => d.x < Math.PI ? 6 : -6)
+  .attr("text-anchor", d => d.x < Math.PI ? "start" : "end")
+  .attr("transform", d => d.x >= Math.PI ? "rotate(180)" : null)
+  .attr("fill", d => color(d.x))
+  .text(d => d.data.name)
+  .append("title")
+  .text(d => [id(d), \`\${d.outgoing.length} outgoing\`, \`\${d.incoming.length} incoming\`].join('\\n'));
+
+return htl.html\`<div>
+  <h2 style="margin-bottom: 10px; font-size: 18px; font-weight: bold;">Flare Dependencies (Gradient)</h2>
+  \${svg.node()}
+  <p style="margin-top: 5px; font-size: 12px; color: #666;">Colors indicate position in the radial layout, gradients show connection direction</p>
+</div>\`;`,
+
+  scatterDiverging: `// GISTEMP Temperature Anomaly - Diverging Color Scatter Plot
+// Fetch temperature anomaly data
+const response = await fetch("/data/gistemp.json");
+const gistemp = await response.json();
+
+// Create diverging color scatter plot
+const plot = Plot.plot({
+  width: 900,
+  height: 600,
+  margin: 50,
+  grid: true,
+  y: {
+    label: "↑ Surface temperature anomaly (°C)",
+    domain: [-1, 1]
+  },
+  x: {
+    type: "time",
+    label: "Year"
+  },
+  color: {
+    type: "diverging",
+    legend: true,
+    label: "Anomaly"
+  },
+  marks: [
+    Plot.dot(gistemp, {
+      x: d => new Date(d.Date),
+      y: "Anomaly",
+      stroke: "Anomaly",
+      fill: "Anomaly"
+    }),
+    Plot.ruleY([0])
+  ]
+});
+
+return htl.html\`<div>
+  <h2 style="margin-bottom: 10px; font-size: 18px; font-weight: bold;">GISTEMP Surface Temperature Anomaly (1880-2016)</h2>
+  \${plot}
+  <p style="margin-top: 10px; font-size: 12px; color: #666;">
+    Data: NASA GISS Surface Temperature Analysis. Anomalies relative to 1951-1980 baseline.
+  </p>
+</div>\`;`,
+
+  // ========== Smart Output Examples ==========
+  dataTableDemo: `// Data Table Demo - User Directory
+// Fetches sample user data and displays as an interactive table
+// Features: Search, Sort (click headers), Pagination, Toggle to JSON view
+
+const response = await fetch('/data/sample-users.json');
+const users = await response.json();
+
+// Return the array of objects - automatically renders as a data table!
+return users;`,
+
+  dataTableInline: `// Data Table - Inline Data
+// You can also create data tables with inline data arrays
+
+const products = [
+  { id: 1, name: "Laptop Pro", category: "Electronics", price: 1299.99, stock: 45, rating: 4.8 },
+  { id: 2, name: "Wireless Mouse", category: "Electronics", price: 29.99, stock: 150, rating: 4.5 },
+  { id: 3, name: "Standing Desk", category: "Furniture", price: 549.00, stock: 23, rating: 4.7 },
+  { id: 4, name: "Monitor 27 inch", category: "Electronics", price: 399.99, stock: 67, rating: 4.6 },
+  { id: 5, name: "Ergonomic Chair", category: "Furniture", price: 349.00, stock: 34, rating: 4.4 },
+  { id: 6, name: "Keyboard Mechanical", category: "Electronics", price: 149.99, stock: 89, rating: 4.9 },
+  { id: 7, name: "Webcam HD", category: "Electronics", price: 79.99, stock: 112, rating: 4.3 },
+  { id: 8, name: "Desk Lamp", category: "Furniture", price: 45.00, stock: 78, rating: 4.2 },
+  { id: 9, name: "USB Hub", category: "Electronics", price: 34.99, stock: 200, rating: 4.1 },
+  { id: 10, name: "Bookshelf", category: "Furniture", price: 129.00, stock: 15, rating: 4.5 }
+];
+
+// Try searching for "Electronics" or sorting by price!
+return products;`,
+
+  jsonViewerDemo: `// JSON Viewer Demo - App Configuration
+// Fetches a complex nested JSON object and displays it with syntax highlighting
+// Features: Formatted display, Copy button
+
+const response = await fetch('/data/sample-config.json');
+const config = await response.json();
+
+// Return a plain object - automatically renders as a JSON viewer!
+return config;`,
+
+  jsonViewerInline: `// JSON Viewer - Inline Object
+// Complex nested objects are displayed with the JSON viewer
+
+const apiResponse = {
+  status: "success",
+  data: {
+    user: {
+      id: 12345,
+      name: "Jane Developer",
+      email: "jane@example.com",
+      permissions: ["read", "write", "admin"],
+      preferences: {
+        theme: "dark",
+        notifications: {
+          email: true,
+          push: false,
+          sms: false
+        },
+        language: "en-US"
+      }
+    },
+    session: {
+      token: "eyJhbGciOiJIUzI1NiIs...",
+      expiresAt: "2024-12-31T23:59:59Z",
+      refreshToken: "dGhpcyBpcyBhIHJlZnJlc2ggdG9rZW4..."
+    }
+  },
+  meta: {
+    requestId: "req_abc123",
+    timestamp: new Date().toISOString(),
+    version: "2.0"
+  }
+};
+
+return apiResponse;`,
+
+  // Public API Data Table Examples
+  publicApiTable: `// Fetch Posts from JSONPlaceholder API
+// A free fake REST API for testing - returns 100 posts
+
+const response = await fetch('https://jsonplaceholder.typicode.com/posts');
+const posts = await response.json();
+
+// Returns array of objects → automatically renders as data table!
+// Try: Search for "qui", sort by userId, or toggle to JSON view
+return posts;`,
+
+  publicApiUsers: `// Fetch Users from JSONPlaceholder API
+// Returns 10 users with detailed info
+
+const response = await fetch('https://jsonplaceholder.typicode.com/users');
+const users = await response.json();
+
+// Flatten nested address for better table display
+const flatUsers = users.map(u => ({
+  id: u.id,
+  name: u.name,
+  username: u.username,
+  email: u.email,
+  phone: u.phone,
+  website: u.website,
+  company: u.company.name,
+  city: u.address.city
+}));
+
+return flatUsers;`,
+
+  countriesApiTable: `// Fetch Countries from REST Countries API
+// Real country data with population, area, currencies
+
+const response = await fetch('https://restcountries.com/v3.1/all?fields=name,capital,population,area,region,subregion,currencies,flags');
+const countries = await response.json();
+
+// Transform for table display
+const tableData = countries
+  .filter(c => c.capital && c.population > 0)
+  .map(c => ({
+    name: c.name.common,
+    capital: c.capital?.[0] || 'N/A',
+    region: c.region,
+    subregion: c.subregion || 'N/A',
+    population: c.population.toLocaleString(),
+    area: c.area ? c.area.toLocaleString() + ' km²' : 'N/A'
+  }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+// 250 countries - try searching for "Europe" or sorting by population!
+return tableData;`,
+
+  tslaCandlestick: `// TSLA Stock Candlestick Chart with Volume
+// Unified crosshair spanning both charts
+
+// Parse CSV data
+const response = await fetch('/data/Nasdaq_TSLA.csv');
+const text = await response.text();
+const lines = text.trim().split('\\n');
+
+const allData = lines.slice(1).map(line => {
+  const values = line.split(',');
+  return {
+    Date: d3.timeParse("%m/%d/%Y")(values[0]),
+    Close: +values[1],
+    Volume: +values[2],
+    Open: +values[3],
+    High: +values[4],
+    Low: +values[5]
+  };
+}).filter(d => d.Date);
+
+// Filter to last 3 months for cleaner display
+const endDate = allData[0].Date;
+const startDate = new Date(endDate);
+startDate.setMonth(startDate.getMonth() - 3);
+const data = allData.filter(d => d.Date >= startDate && d.Date <= endDate);
+
+// Color function: green if Close >= Open, red otherwise
+const getColor = d => d.Close >= d.Open ? "#22c55e" : "#ef4444";
+
+// Calculate ranges
+const minPrice = Math.min(...data.map(d => d.Low)) * 0.98;
+const maxPrice = Math.max(...data.map(d => d.High)) * 1.02;
+const maxVolume = Math.max(...data.map(d => d.Volume));
+
+// Chart dimensions
+const width = 800;
+const marginLeft = 40;
+const marginRight = 60;
+const chartWidth = width - marginLeft - marginRight;
+
+// Create candlestick chart (no crosshair - we'll add unified one)
+const candlestick = Plot.plot({
+  width,
+  height: 300,
+  marginLeft,
+  marginBottom: 0,
+  marginRight,
+  x: { label: null, type: "band", tickFormat: "" },
+  y: { axis: "right", grid: true, domain: [minPrice, maxPrice], label: "Price ($)" },
+  color: { type: "identity" },
+  marks: [
+    Plot.ruleX(data, { x: "Date", y1: "High", y2: "Low", stroke: getColor, strokeWidth: 1 }),
+    Plot.barY(data, { x: "Date", y1: "Open", y2: "Close", fill: getColor })
+  ]
+});
+
+// Create volume chart (no crosshair)
+const tickDates = new Set(data.filter((d, i) => i % 10 === 0).map(d => +d.Date));
+const volume = Plot.plot({
+  width,
+  height: 100,
+  marginLeft,
+  marginTop: 0,
+  marginRight,
+  marginBottom: 25,
+  x: { label: null, type: "band", tickFormat: d => tickDates.has(+d) ? d3.timeFormat("%b %d")(d) : "" },
+  y: { grid: true, axis: "right", tickFormat: "~s", label: "Volume" },
+  color: { type: "identity" },
+  marks: [
+    Plot.barY(data, { x: "Date", y: "Volume", fill: getColor })
+  ]
+});
+
+// Unique ID for this chart instance
+const chartId = 'tsla-' + Math.random().toString(36).substr(2, 9);
+
+// Create container with unified crosshair
+const container = document.createElement('div');
+container.id = chartId;
+container.style.cssText = 'position: relative; font-family: system-ui, sans-serif;';
+
+// Header
+container.innerHTML = \`
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600;">TSLA Historical Stock Data</h2>
+  <p style="margin: 0 0 15px 0; font-size: 12px; color: #666;">
+    \${d3.timeFormat("%b %d, %Y")(data[data.length-1].Date)} - \${d3.timeFormat("%b %d, %Y")(data[0].Date)}
+    (\${data.length} trading days)
+  </p>
+\`;
+
+// Charts wrapper
+const chartsWrapper = document.createElement('div');
+chartsWrapper.style.cssText = 'position: relative;';
+chartsWrapper.appendChild(candlestick);
+chartsWrapper.appendChild(volume);
+
+// Crosshair line (spans both charts)
+const crosshair = document.createElement('div');
+crosshair.style.cssText = \`
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: #666;
+  pointer-events: none;
+  display: none;
+  border-left: 1px dashed #666;
+\`;
+chartsWrapper.appendChild(crosshair);
+
+// Tooltip
+const tooltip = document.createElement('div');
+tooltip.style.cssText = \`
+  position: absolute;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  pointer-events: none;
+  display: none;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  z-index: 100;
+  white-space: pre;
+\`;
+chartsWrapper.appendChild(tooltip);
+
+// Mouse tracking
+chartsWrapper.addEventListener('mousemove', (e) => {
+  const rect = chartsWrapper.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+
+  // Check if within chart area
+  if (x < marginLeft || x > width - marginRight) {
+    crosshair.style.display = 'none';
+    tooltip.style.display = 'none';
+    return;
+  }
+
+  // Find nearest data point
+  const barWidth = chartWidth / data.length;
+  const index = Math.floor((x - marginLeft) / barWidth);
+  const d = data[Math.min(Math.max(index, 0), data.length - 1)];
+
+  if (!d) return;
+
+  // Position crosshair
+  const barX = marginLeft + index * barWidth + barWidth / 2;
+  crosshair.style.left = barX + 'px';
+  crosshair.style.display = 'block';
+
+  // Update tooltip
+  const changeColor = d.Close >= d.Open ? '#22c55e' : '#ef4444';
+  tooltip.innerHTML = \`<div style="font-weight: 600; margin-bottom: 4px;">\${d3.timeFormat("%B %d, %Y")(d.Date)}</div>
+<div style="display: grid; grid-template-columns: auto auto; gap: 6px 12px;">
+  <span style="color: #666;">Open:</span><span style="font-variant-numeric: tabular-nums;">\$\${d.Open.toFixed(2)}</span>
+  <span style="color: #666;">High:</span><span style="font-variant-numeric: tabular-nums;">\$\${d.High.toFixed(2)}</span>
+  <span style="color: #666;">Low:</span><span style="font-variant-numeric: tabular-nums;">\$\${d.Low.toFixed(2)}</span>
+  <span style="color: #666;">Close:</span><span style="font-variant-numeric: tabular-nums; color: \${changeColor}; font-weight: 500;">\$\${d.Close.toFixed(2)}</span>
+</div>
+<div style="border-top: 1px solid #eee; margin-top: 6px; padding-top: 6px;">
+  <span style="color: #666;">Volume:</span> <span style="font-variant-numeric: tabular-nums;">\${d3.format(",")(d.Volume)}</span>
+</div>\`;
+
+  tooltip.style.display = 'block';
+
+  // Position tooltip (avoid edge overflow)
+  const tooltipX = barX + 15;
+  const tooltipY = e.clientY - rect.top - 60;
+  tooltip.style.left = (tooltipX + tooltip.offsetWidth > width - 20 ? barX - tooltip.offsetWidth - 15 : tooltipX) + 'px';
+  tooltip.style.top = Math.max(10, tooltipY) + 'px';
+});
+
+chartsWrapper.addEventListener('mouseleave', () => {
+  crosshair.style.display = 'none';
+  tooltip.style.display = 'none';
+});
+
+container.appendChild(chartsWrapper);
+
+// Footer
+const footer = document.createElement('p');
+footer.style.cssText = 'margin: 10px 0 0 0; font-size: 11px; color: #999;';
+footer.textContent = 'Data: Nasdaq TSLA • Green = bullish, Red = bearish • Hover for details';
+container.appendChild(footer);
+
+return container;`,
+
+  stockMulti: `// Multi-Stock Comparison Chart
+// Compare AAPL, AMZN, GOOG, IBM with interactive crosshair
+
+// Load all stock CSVs in parallel
+async function loadStock(symbol) {
+  const response = await fetch(\`/data/\${symbol.toLowerCase()}.csv\`);
+  const text = await response.text();
+  const lines = text.trim().split('\\n');
+  return lines.slice(1).map(line => {
+    const values = line.split(',');
+    return {
+      Symbol: symbol,
+      Date: new Date(values[0]),
+      Close: +values[4]
+    };
+  }).filter(d => d.Date && !isNaN(d.Close));
+}
+
+const [aapl, amzn, goog, ibm] = await Promise.all([
+  loadStock('AAPL'),
+  loadStock('AMZN'),
+  loadStock('GOOG'),
+  loadStock('IBM')
+]);
+
+const stocks = [...aapl, ...amzn, ...goog, ...ibm];
+
+// Color scale for symbols
+const colors = {
+  AAPL: "#555555",
+  AMZN: "#ff9900",
+  GOOG: "#4285f4",
+  IBM: "#006699"
+};
+
+// Create multi-line chart with crosshair
+const chart = Plot.plot({
+  width: 800,
+  height: 450,
+  marginRight: 60,
+  style: "overflow: visible;",
+  x: {
+    label: "Date",
+    type: "time"
+  },
+  y: {
+    label: "Stock Price ($)",
+    grid: true
+  },
+  color: {
+    domain: ["AAPL", "AMZN", "GOOG", "IBM"],
+    range: [colors.AAPL, colors.AMZN, colors.GOOG, colors.IBM],
+    legend: true
+  },
+  marks: [
+    Plot.ruleY([0]),
+    Plot.lineY(stocks, {
+      x: "Date",
+      y: "Close",
+      stroke: "Symbol",
+      strokeWidth: 1.5
+    }),
+    // Add labels at the end of each line
+    Plot.text(stocks, Plot.selectLast({
+      x: "Date",
+      y: "Close",
+      z: "Symbol",
+      text: "Symbol",
+      textAnchor: "start",
+      dx: 5,
+      fontWeight: "bold"
+    })),
+    // Vertical crosshair line
+    Plot.ruleX(stocks, Plot.pointerX({
+      x: "Date",
+      stroke: "#999",
+      strokeWidth: 1,
+      strokeDasharray: "3,3"
+    })),
+    // Interactive dots on hover
+    Plot.dot(stocks, Plot.pointerX({
+      x: "Date",
+      y: "Close",
+      stroke: "Symbol",
+      fill: "white",
+      r: 4,
+      strokeWidth: 2
+    })),
+    // Tooltip for all stocks at date
+    Plot.tip(stocks, Plot.pointerX(Plot.groupX(
+      { y: "first" },
+      {
+        x: "Date",
+        y: "Close",
+        stroke: "Symbol",
+        channels: {
+          AAPL: d => aapl.find(a => +a.Date === +d.Date)?.Close,
+          AMZN: d => amzn.find(a => +a.Date === +d.Date)?.Close,
+          GOOG: d => goog.find(a => +a.Date === +d.Date)?.Close,
+          IBM: d => ibm.find(a => +a.Date === +d.Date)?.Close
+        },
+        title: d => {
+          const date = d.Date;
+          const aaplPrice = aapl.find(a => +a.Date === +date)?.Close;
+          const amznPrice = amzn.find(a => +a.Date === +date)?.Close;
+          const googPrice = goog.find(a => +a.Date === +date)?.Close;
+          const ibmPrice = ibm.find(a => +a.Date === +date)?.Close;
+          return [
+            d3.timeFormat("%B %d, %Y")(date),
+            "",
+            aaplPrice ? "AAPL:  \$" + aaplPrice.toFixed(2) : "",
+            amznPrice ? "AMZN:  \$" + amznPrice.toFixed(2) : "",
+            googPrice ? "GOOG:  \$" + googPrice.toFixed(2) : "",
+            ibmPrice ? "IBM:   \$" + ibmPrice.toFixed(2) : ""
+          ].filter(Boolean).join("\\n");
+        },
+        fontSize: 12
+      }
+    )))
+  ]
+});
+
+// Date range info
+const dates = stocks.map(d => d.Date);
+const minDate = d3.min(dates);
+const maxDate = d3.max(dates);
+
+return htl.html\`<div style="font-family: system-ui, sans-serif;">
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600;">Stock Price Comparison</h2>
+  <p style="margin: 0 0 15px 0; font-size: 12px; color: #666;">
+    \${d3.timeFormat("%b %Y")(minDate)} - \${d3.timeFormat("%b %Y")(maxDate)} • Hover for details
+  </p>
+  \${chart}
+  <p style="margin: 10px 0 0 0; font-size: 11px; color: #999;">
+    Data: Yahoo Finance historical prices
+  </p>
+</div>\`;`,
+
+  gistempAnomaly: `// Global Temperature Anomaly (GISTEMP)
+// NASA GISS Surface Temperature Analysis from 1880-2016
+// Shows monthly anomalies with 12-month moving average
+
+// Load GISTEMP CSV data
+const response = await fetch('/data/gistemp.csv');
+const text = await response.text();
+const lines = text.trim().split('\\n');
+
+const gistemp = lines.slice(1).map(line => {
+  const values = line.split(',');
+  return {
+    Date: new Date(values[0]),
+    Anomaly: +values[1]
+  };
+}).filter(d => d.Date && !isNaN(d.Anomaly));
+
+// Create diverging scatter plot with moving average
+const chart = Plot.plot({
+  width: 800,
+  height: 400,
+  marginRight: 40,
+  x: {
+    label: "Year",
+    type: "time"
+  },
+  y: {
+    label: "Temperature Anomaly (°C)",
+    grid: true
+  },
+  color: {
+    scheme: "BuRd",
+    legend: true,
+    label: "Anomaly"
+  },
+  marks: [
+    Plot.ruleY([0]),
+    Plot.dot(gistemp, {
+      x: "Date",
+      y: "Anomaly",
+      stroke: "Anomaly",
+      r: 2,
+      opacity: 0.7
+    }),
+    // 12-month moving average
+    Plot.lineY(gistemp, Plot.windowY(12, {
+      x: "Date",
+      y: "Anomaly",
+      stroke: "#333",
+      strokeWidth: 1.5
+    }))
+  ]
+});
+
+// Date range
+const minDate = d3.min(gistemp, d => d.Date);
+const maxDate = d3.max(gistemp, d => d.Date);
+const minAnomaly = d3.min(gistemp, d => d.Anomaly);
+const maxAnomaly = d3.max(gistemp, d => d.Anomaly);
+
+return htl.html\`<div style="font-family: system-ui, sans-serif;">
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600;">Global Temperature Anomaly</h2>
+  <p style="margin: 0 0 15px 0; font-size: 12px; color: #666;">
+    \${d3.timeFormat("%Y")(minDate)} - \${d3.timeFormat("%Y")(maxDate)} •
+    Range: \${minAnomaly.toFixed(2)}°C to +\${maxAnomaly.toFixed(2)}°C
+  </p>
+  \${chart}
+  <p style="margin: 10px 0 0 0; font-size: 11px; color: #999;">
+    Data: NASA GISS Surface Temperature Analysis • Blue = cooler, Red = warmer • Black line = 12-month moving average
+  </p>
+</div>\`;`,
+
+  windowReducers: `// Window Reducers - Rolling Min/Max/Median
+// Demonstrates Plot.windowY for smoothing and analyzing time series data
+
+// Load Google stock data
+const response = await fetch('/data/goog.csv');
+const text = await response.text();
+const lines = text.trim().split('\\n');
+
+const data = lines.slice(1).map(line => {
+  const values = line.split(',');
+  return {
+    date: new Date(values[0]),
+    open: +values[1],
+    high: +values[2],
+    low: +values[3],
+    close: +values[4]
+  };
+}).filter(d => d.date && !isNaN(d.close)).sort((a, b) => a.date - b.date);
+
+// Window size (days)
+const k = 28;
+
+const chart = Plot.plot({
+  width: 800,
+  height: 450,
+  marginRight: 50,
+  x: {
+    label: "Date",
+    type: "time"
+  },
+  y: {
+    grid: true,
+    label: "↑ Price ($)"
+  },
+  marks: [
+    // Raw low price data (faded)
+    Plot.lineY(data, {
+      x: "date",
+      y: "low",
+      strokeOpacity: 0.2,
+      strokeWidth: 1
+    }),
+    // 28-day rolling minimum (blue - support levels)
+    Plot.lineY(data, Plot.windowY({k, reduce: "min"}, {
+      x: "date",
+      y: "low",
+      stroke: "#2563eb",
+      strokeWidth: 2
+    })),
+    // 28-day rolling maximum (red - resistance levels)
+    Plot.lineY(data, Plot.windowY({k, reduce: "max"}, {
+      x: "date",
+      y: "low",
+      stroke: "#dc2626",
+      strokeWidth: 2
+    })),
+    // 28-day rolling median (black - central tendency)
+    Plot.lineY(data, Plot.windowY({k, reduce: "median"}, {
+      x: "date",
+      y: "low",
+      stroke: "#1f2937",
+      strokeWidth: 2.5
+    }))
+  ]
+});
+
+const minDate = d3.min(data, d => d.date);
+const maxDate = d3.max(data, d => d.date);
+
+return htl.html\`<div style="font-family: system-ui, sans-serif;">
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600;">GOOG Daily Low with \${k}-Day Window Reducers</h2>
+  <p style="margin: 0 0 15px 0; font-size: 12px; color: #666;">
+    \${d3.timeFormat("%b %Y")(minDate)} - \${d3.timeFormat("%b %Y")(maxDate)}
+  </p>
+  \${chart}
+  <div style="margin-top: 15px; display: flex; gap: 20px; font-size: 12px;">
+    <span><span style="color: #999;">━━</span> Raw low price</span>
+    <span><span style="color: #2563eb;">━━</span> \${k}-day min (support)</span>
+    <span><span style="color: #dc2626;">━━</span> \${k}-day max (resistance)</span>
+    <span><span style="color: #1f2937;">━━</span> \${k}-day median</span>
+  </div>
+  <p style="margin: 10px 0 0 0; font-size: 11px; color: #999;">
+    Window reducers smooth noisy data by computing rolling statistics. The band between min/max shows price volatility over the window period.
+  </p>
+</div>\`;`,
+
+  facetWrap: `// Facet Wrap - Small Multiples Grid Layout
+// Demonstrates computed fx/fy faceting for responsive grid layouts
+
+// Load multiple stock datasets
+const symbols = ['aapl', 'amzn', 'goog', 'ibm'];
+const allData = [];
+
+for (const symbol of symbols) {
+  const response = await fetch('/data/' + symbol + '.csv');
+  const text = await response.text();
+  const lines = text.trim().split('\\n');
+
+  lines.slice(1).forEach(line => {
+    const values = line.split(',');
+    const date = new Date(values[0]);
+    const close = +values[4];
+    if (date && !isNaN(close)) {
+      allData.push({
+        date,
+        close,
+        symbol: symbol.toUpperCase()
+      });
+    }
+  });
+}
+
+// Sort by date
+allData.sort((a, b) => a.date - b.date);
+
+// Facet wrap configuration
+const n = 2; // number of columns
+const keys = Array.from(new Set(allData.map(d => d.symbol)));
+const index = new Map(keys.map((key, i) => [key, i]));
+const fx = (key) => index.get(key) % n;
+const fy = (key) => Math.floor(index.get(key) / n);
+
+const chart = Plot.plot({
+  width: 800,
+  height: 400,
+  axis: null,
+  y: { insetTop: 10 },
+  fx: { padding: 0.04 },
+  fy: { padding: 0.04 },
+  color: { scheme: "tableau10" },
+  marks: [
+    // Normalized area charts
+    Plot.areaY(allData, Plot.normalizeY("extent", {
+      x: "date",
+      y: "close",
+      fx: d => fx(d.symbol),
+      fy: d => fy(d.symbol),
+      fill: "symbol",
+      fillOpacity: 0.6
+    })),
+    // Line overlay
+    Plot.lineY(allData, Plot.normalizeY("extent", {
+      x: "date",
+      y: "close",
+      fx: d => fx(d.symbol),
+      fy: d => fy(d.symbol),
+      stroke: "symbol",
+      strokeWidth: 1.5
+    })),
+    // Labels
+    Plot.text(keys, {
+      fx,
+      fy,
+      frameAnchor: "top-left",
+      dx: 8,
+      dy: 8,
+      fontSize: 14,
+      fontWeight: "bold",
+      fill: "#333"
+    }),
+    Plot.frame({ stroke: "#ddd" })
+  ]
+});
+
+return htl.html\`<div style="font-family: system-ui, sans-serif;">
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600;">Stock Prices - Facet Wrap Grid</h2>
+  <p style="margin: 0 0 15px 0; font-size: 12px; color: #666;">
+    Small multiples layout using computed fx/fy facets • Normalized to show relative change
+  </p>
+  \${chart}
+  <p style="margin: 10px 0 0 0; font-size: 11px; color: #999;">
+    Facet wrap computes grid positions dynamically: fx = index % columns, fy = Math.floor(index / columns).
+    Plot.normalizeY("extent") scales each facet to its own min/max for comparison.
+  </p>
+</div>\`;`,
+
+  pulsarChart: `// CP 1919 Pulsar Signal - Ridgeline Plot
+// The iconic pulsar visualization from Joy Division's Unknown Pleasures album cover
+// Data: Radio signal from pulsar CP 1919 (first pulsar discovered, 1967)
+
+// Load pulsar data - each row is one rotation period
+const response = await fetch('/data/pulsar.csv');
+const csvText = await response.text();
+
+// Parse CSV - each row contains signal intensity values over time
+const rows = csvText.trim().split('\\n');
+const pulsarRaw = rows.map(row => row.split(',').map(Number));
+
+// Transform to [x, y, z] format for faceted line plot
+// x = time position (scaled to ms), y = signal amplitude, z = rotation number
+const pulsar = pulsarRaw.flatMap((Y, z) =>
+  Y.map((y, x) => [x * 92 / 299, y, z])
+);
+
+// Calculate y domain - divide by 16 for better stacking
+const yMax = d3.max(pulsar, ([, y]) => y) / 16;
+
+const chart = Plot.plot({
+  height: 760,
+  marginTop: 30,
+  width: 700,
+  axis: null,
+  style: {
+    background: '#111'
+  },
+  x: { axis: 'bottom', label: 'Time (ms) →', labelAnchor: 'right' },
+  y: { domain: [0, yMax] },
+  marks: [
+    Plot.lineY(pulsar, {
+      x: '0',
+      y: '1',
+      fy: '2',
+      fill: '#111',
+      stroke: 'white',
+      strokeWidth: 1
+    })
+  ]
+});
+
+return htl.html\`<div style="font-family: system-ui, sans-serif; background: #111; padding: 20px; border-radius: 8px;">
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600; color: #fff;">CP 1919 Pulsar Signal</h2>
+  <p style="margin: 0 0 15px 0; font-size: 12px; color: #888;">
+    Radio signal from the first discovered pulsar • Each line is one rotation period (~1.337 seconds)
+  </p>
+  \${chart}
+  <p style="margin: 10px 0 0 0; font-size: 11px; color: #666;">
+    Made famous by Joy Division's Unknown Pleasures (1979). Uses fy faceting to stack 80 signal traces vertically.
+  </p>
+</div>\`;`,
+
+  treemapFlare: `// Flare Package Hierarchy - Treemap Visualization
+// Shows the structure of the Flare visualization library using a treemap layout
+// Based on Observable's Treemap example
+
+// Load the flare hierarchy data
+const response = await fetch('/data/flare-2.csv');
+const text = await response.text();
+const lines = text.trim().split('\\n');
+
+// Parse CSV - name,size format
+const flare = lines.slice(1).map(line => {
+  const [name, size] = line.split(',');
+  return { name, size: size ? +size : null };
+}).filter(d => d.name);
+
+// Copyright 2021-2023 Observable, Inc.
+// Released under the ISC license.
+// https://observablehq.com/@d3/treemap
+function Treemap(data, {
+  path,
+  id = Array.isArray(data) ? d => d.id : null,
+  parentId = Array.isArray(data) ? d => d.parentId : null,
+  children,
+  value,
+  sort = (a, b) => d3.descending(a.value, b.value),
+  label,
+  group,
+  title,
+  link,
+  linkTarget = "_blank",
+  tile = d3.treemapBinary,
+  width = 640,
+  height = 400,
+  margin = 0,
+  marginTop = margin,
+  marginRight = margin,
+  marginBottom = margin,
+  marginLeft = margin,
+  padding = 1,
+  paddingInner = padding,
+  paddingOuter = padding,
+  paddingTop = paddingOuter,
+  paddingRight = paddingOuter,
+  paddingBottom = paddingOuter,
+  paddingLeft = paddingOuter,
+  round = true,
+  colors = d3.schemeTableau10,
+  zDomain,
+  fill = "#ccc",
+  fillOpacity = group == null ? null : 0.6,
+  stroke,
+  strokeWidth,
+  strokeOpacity,
+  strokeLinejoin,
+} = {}) {
+  const stratify = data => (d3.stratify().path(path)(data)).each(node => {
+    if (node.children?.length && node.data != null) {
+      const child = new d3.Node(node.data);
+      node.data = null;
+      child.depth = node.depth + 1;
+      child.height = 0;
+      child.parent = node;
+      child.id = node.id + "/";
+      node.children.unshift(child);
+    }
+  });
+  const root = path != null ? stratify(data)
+      : id != null || parentId != null ? d3.stratify().id(id).parentId(parentId)(data)
+      : d3.hierarchy(data, children);
+
+  value == null ? root.count() : root.sum(d => Math.max(0, d ? value(d) : null));
+
+  const leaves = root.leaves();
+  const G = group == null ? null : leaves.map(d => group(d.data, d));
+  if (zDomain === undefined) zDomain = G;
+  zDomain = new d3.InternSet(zDomain);
+  const color = group == null ? null : d3.scaleOrdinal(zDomain, colors);
+
+  const L = label == null ? null : leaves.map(d => label(d.data, d));
+  const T = title === undefined ? L : title == null ? null : leaves.map(d => title(d.data, d));
+
+  if (sort != null) root.sort(sort);
+
+  d3.treemap()
+      .tile(tile)
+      .size([width - marginLeft - marginRight, height - marginTop - marginBottom])
+      .paddingInner(paddingInner)
+      .paddingTop(paddingTop)
+      .paddingRight(paddingRight)
+      .paddingBottom(paddingBottom)
+      .paddingLeft(paddingLeft)
+      .round(round)
+    (root);
+
+  const svg = d3.create("svg")
+      .attr("viewBox", [-marginLeft, -marginTop, width, height])
+      .attr("width", width)
+      .attr("height", height)
+      .attr("style", "max-width: 100%; height: auto; height: intrinsic;")
+      .attr("font-family", "sans-serif")
+      .attr("font-size", 10);
+
+  const node = svg.selectAll("a")
+    .data(leaves)
+    .join("a")
+      .attr("xlink:href", link == null ? null : (d, i) => link(d.data, d))
+      .attr("target", link == null ? null : linkTarget)
+      .attr("transform", d => \`translate(\${d.x0},\${d.y0})\`);
+
+  node.append("rect")
+      .attr("fill", color ? (d, i) => color(G[i]) : fill)
+      .attr("fill-opacity", fillOpacity)
+      .attr("stroke", stroke)
+      .attr("stroke-width", strokeWidth)
+      .attr("stroke-opacity", strokeOpacity)
+      .attr("stroke-linejoin", strokeLinejoin)
+      .attr("width", d => d.x1 - d.x0)
+      .attr("height", d => d.y1 - d.y0);
+
+  if (T) {
+    node.append("title").text((d, i) => T[i]);
+  }
+
+  if (L) {
+    const uid = \`O-\${Math.random().toString(16).slice(2)}\`;
+
+    node.append("clipPath")
+       .attr("id", (d, i) => \`\${uid}-clip-\${i}\`)
+     .append("rect")
+       .attr("width", d => d.x1 - d.x0)
+       .attr("height", d => d.y1 - d.y0);
+
+    node.append("text")
+        .attr("clip-path", (d, i) => \`url(#\${uid}-clip-\${i})\`)
+      .selectAll("tspan")
+      .data((d, i) => \`\${L[i]}\`.split(/\\n/g))
+      .join("tspan")
+        .attr("x", 3)
+        .attr("y", (d, i, D) => \`\${(i === D.length - 1) * 0.3 + 1.1 + i * 0.9}em\`)
+        .attr("fill-opacity", (d, i, D) => i === D.length - 1 ? 0.7 : null)
+        .text(d => d);
+  }
+
+  return Object.assign(svg.node(), {scales: {color}});
+}
+
+// Create the treemap
+const chart = Treemap(flare, {
+  path: d => d.name.replace(/\\./g, "/"),
+  value: d => d.size,
+  group: d => d.name.split(".")[1],
+  label: (d, n) => [...d.name.split(".").pop().split(/(?=[A-Z][a-z])/g), n.value.toLocaleString("en")].join("\\n"),
+  title: (d, n) => \`\${d.name}\\n\${n.value.toLocaleString("en")}\`,
+  link: (d, n) => \`https://github.com/prefuse/Flare/blob/master/flare/src\${n.id}.as\`,
+  tile: d3.treemapBinary,
+  width: 900,
+  height: 600
+});
+
+return htl.html\`<div style="font-family: system-ui, sans-serif;">
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600;">Flare Package Hierarchy</h2>
+  <p style="margin: 0 0 15px 0; font-size: 12px; color: #666;">
+    Treemap of the Flare visualization library • Area represents file size • Color represents top-level module
+  </p>
+  \${chart}
+  <p style="margin: 10px 0 0 0; font-size: 11px; color: #999;">
+    Click any cell to view the source on GitHub. Uses d3.treemapBinary for balanced layouts.
+  </p>
+</div>\`;`,
+
+  treemapMarketCap: `// Market Cap Treemap - Zoom vs Airlines
+// Compares Zoom's pandemic-era market cap to major airlines combined
+// Data from 2020 when Zoom briefly exceeded combined airline valuations
+
+// Load market cap data
+const response = await fetch('/data/zoom.csv');
+const text = await response.text();
+const lines = text.trim().split('\\n');
+
+// Parse CSV - name,value,color format
+const data = lines.slice(1).map(line => {
+  const [name, value, color] = line.split(',');
+  return { name, value: +value, color };
+}).filter(d => d.name && !isNaN(d.value));
+
+// Copyright 2021-2023 Observable, Inc.
+// Released under the ISC license.
+// https://observablehq.com/@d3/treemap
+function Treemap(data, {
+  path,
+  id = Array.isArray(data) ? d => d.id : null,
+  parentId = Array.isArray(data) ? d => d.parentId : null,
+  children,
+  value,
+  sort = (a, b) => d3.descending(a.value, b.value),
+  label,
+  group,
+  title,
+  link,
+  linkTarget = "_blank",
+  tile = d3.treemapBinary,
+  width = 640,
+  height = 400,
+  margin = 0,
+  marginTop = margin,
+  marginRight = margin,
+  marginBottom = margin,
+  marginLeft = margin,
+  padding = 1,
+  paddingInner = padding,
+  paddingOuter = padding,
+  paddingTop = paddingOuter,
+  paddingRight = paddingOuter,
+  paddingBottom = paddingOuter,
+  paddingLeft = paddingOuter,
+  round = true,
+  colors = d3.schemeTableau10,
+  zDomain,
+  fill = "#ccc",
+  fillOpacity = 1,
+  stroke,
+  strokeWidth,
+  strokeOpacity,
+  strokeLinejoin,
+} = {}) {
+  const stratify = data => (d3.stratify().path(path)(data)).each(node => {
+    if (node.children?.length && node.data != null) {
+      const child = new d3.Node(node.data);
+      node.data = null;
+      child.depth = node.depth + 1;
+      child.height = 0;
+      child.parent = node;
+      child.id = node.id + "/";
+      node.children.unshift(child);
+    }
+  });
+  const root = path != null ? stratify(data)
+      : id != null || parentId != null ? d3.stratify().id(id).parentId(parentId)(data)
+      : d3.hierarchy(data, children);
+
+  value == null ? root.count() : root.sum(d => Math.max(0, d ? value(d) : null));
+
+  const leaves = root.leaves();
+  const G = group == null ? null : leaves.map(d => group(d.data, d));
+  if (zDomain === undefined) zDomain = G;
+  zDomain = new d3.InternSet(zDomain);
+  const color = group == null ? null : d3.scaleOrdinal(zDomain, colors);
+
+  const L = label == null ? null : leaves.map(d => label(d.data, d));
+  const T = title === undefined ? L : title == null ? null : leaves.map(d => title(d.data, d));
+
+  if (sort != null) root.sort(sort);
+
+  d3.treemap()
+      .tile(tile)
+      .size([width - marginLeft - marginRight, height - marginTop - marginBottom])
+      .paddingInner(paddingInner)
+      .paddingTop(paddingTop)
+      .paddingRight(paddingRight)
+      .paddingBottom(paddingBottom)
+      .paddingLeft(paddingLeft)
+      .round(round)
+    (root);
+
+  // Helper to determine text color based on background
+  const getTextColor = (d) => {
+    const bgColor = d.data.color || fill;
+    return bgColor === '#17becf' ? '#fff' : '#333';
+  };
+
+  const svg = d3.create("svg")
+      .attr("viewBox", [-marginLeft, -marginTop, width, height])
+      .attr("width", width)
+      .attr("height", height)
+      .attr("style", "max-width: 100%; height: auto; height: intrinsic;")
+      .attr("font-family", "system-ui, -apple-system, sans-serif")
+      .attr("font-size", 13);
+
+  const node = svg.selectAll("a")
+    .data(leaves)
+    .join("a")
+      .attr("xlink:href", link == null ? null : (d, i) => link(d.data, d))
+      .attr("target", link == null ? null : linkTarget)
+      .attr("transform", d => \`translate(\${d.x0},\${d.y0})\`);
+
+  node.append("rect")
+      .attr("fill", (d, i) => d.data.color || (color ? color(G[i]) : fill))
+      .attr("fill-opacity", fillOpacity)
+      .attr("stroke", stroke)
+      .attr("stroke-width", strokeWidth)
+      .attr("stroke-opacity", strokeOpacity)
+      .attr("stroke-linejoin", strokeLinejoin)
+      .attr("width", d => d.x1 - d.x0)
+      .attr("height", d => d.y1 - d.y0);
+
+  if (T) {
+    node.append("title").text((d, i) => T[i]);
+  }
+
+  if (L) {
+    const uid = \`O-\${Math.random().toString(16).slice(2)}\`;
+
+    node.append("clipPath")
+       .attr("id", (d, i) => \`\${uid}-clip-\${i}\`)
+     .append("rect")
+       .attr("width", d => d.x1 - d.x0)
+       .attr("height", d => d.y1 - d.y0);
+
+    node.append("text")
+        .attr("clip-path", (d, i) => \`url(#\${uid}-clip-\${i})\`)
+        .attr("fill", d => getTextColor(d))
+      .selectAll("tspan")
+      .data((d, i) => \`\${L[i]}\`.split(/\\n/g))
+      .join("tspan")
+        .attr("x", 6)
+        .attr("y", (d, i, D) => \`\${(i === D.length - 1) * 0.3 + 1.2 + i * 1.1}em\`)
+        .attr("fill-opacity", (d, i, D) => i === D.length - 1 ? 0.8 : null)
+        .attr("font-weight", (d, i, D) => i === 0 ? 600 : 400)
+        .text(d => d);
+  }
+
+  return Object.assign(svg.node(), {scales: {color}});
+}
+
+// Format large numbers for display
+function formatValue(v) {
+  if (v >= 1e12) return (v / 1e12).toFixed(1) + 'T';
+  if (v >= 1e9) return (v / 1e9).toFixed(1) + 'B';
+  if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  return v.toLocaleString();
+}
+
+// Wrap flat data in a hierarchy with root node
+const hierarchyData = { name: "root", children: data };
+
+// Create the treemap
+const chart = Treemap(hierarchyData, {
+  children: d => d.children,
+  value: d => d.value,
+  label: (d, n) => [d.name, '$' + formatValue(d.value)].join("\\n"),
+  title: (d, n) => \`\${d.name}: $\${formatValue(d.value)}\`,
+  tile: d3.treemapBinary,
+  width: 900,
+  height: 500
+});
+
+return htl.html\`<div style="font-family: system-ui, sans-serif;">
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600;">Market Cap Comparison: Zoom vs Airlines (2020)</h2>
+  <p style="margin: 0 0 15px 0; font-size: 12px; color: #666;">
+    During the pandemic, Zoom's market cap briefly exceeded the combined value of all major airlines • Area represents market cap
+  </p>
+  \${chart}
+  <p style="margin: 10px 0 0 0; font-size: 11px; color: #999;">
+    Zoom (teal) dominated despite being a single company. Airlines shown in gray.
+  </p>
+</div>\`;`,
+
+  bollingerBands: `// Bollinger Bands Technical Analysis Chart
+// Interactive crosshair with price and band info
+
+// Load AAPL stock data
+const response = await fetch('/data/aapl.csv');
+const text = await response.text();
+const lines = text.trim().split('\\n');
+
+const aapl = lines.slice(1).map(line => {
+  const values = line.split(',');
+  return {
+    Date: new Date(values[0]),
+    Close: +values[4]
+  };
+}).filter(d => d.Date && !isNaN(d.Close))
+  .sort((a, b) => a.Date - b.Date);
+
+// Bollinger Band parameters
+const n = 20;  // Moving average period
+const k = 2;   // Standard deviation multiplier
+
+// Calculate Bollinger Bands manually for tooltip display
+function calcSMA(data, period) {
+  return data.map((d, i) => {
+    if (i < period - 1) return null;
+    const slice = data.slice(i - period + 1, i + 1);
+    return d3.mean(slice, x => x.Close);
+  });
+}
+function calcStdDev(data, period) {
+  return data.map((d, i) => {
+    if (i < period - 1) return null;
+    const slice = data.slice(i - period + 1, i + 1);
+    return d3.deviation(slice, x => x.Close);
+  });
+}
+const sma = calcSMA(aapl, n);
+const stdDev = calcStdDev(aapl, n);
+
+const enriched = aapl.map((d, i) => ({
+  ...d,
+  sma: sma[i],
+  upper: sma[i] ? sma[i] + k * stdDev[i] : null,
+  lower: sma[i] ? sma[i] - k * stdDev[i] : null
+}));
+
+// Create chart with Bollinger Bands and crosshair
+const chart = Plot.plot({
+  width: 800,
+  height: 450,
+  marginRight: 50,
+  x: {
+    label: "Date",
+    type: "time"
+  },
+  y: {
+    label: "Price ($)",
+    grid: true
+  },
+  marks: [
+    // Bollinger Bands (filled area between upper and lower bands)
+    Plot.bollingerY(aapl, {
+      n,
+      k,
+      x: "Date",
+      y: "Close",
+      fill: "#4285f4",
+      fillOpacity: 0.1,
+      stroke: "#4285f4",
+      strokeOpacity: 0.3
+    }),
+    // Price line
+    Plot.lineY(aapl, {
+      x: "Date",
+      y: "Close",
+      stroke: "#333",
+      strokeWidth: 1.5
+    }),
+    // Moving average (center line)
+    Plot.lineY(aapl, Plot.windowY({k: n, reduce: "mean"}, {
+      x: "Date",
+      y: "Close",
+      stroke: "#4285f4",
+      strokeWidth: 1,
+      strokeDasharray: "4,2"
+    })),
+    // Vertical crosshair
+    Plot.ruleX(enriched, Plot.pointerX({
+      x: "Date",
+      stroke: "#999",
+      strokeWidth: 1,
+      strokeDasharray: "3,3"
+    })),
+    // Interactive dot
+    Plot.dot(enriched, Plot.pointerX({
+      x: "Date",
+      y: "Close",
+      stroke: "#333",
+      fill: "white",
+      r: 5,
+      strokeWidth: 2
+    })),
+    // Tooltip
+    Plot.tip(enriched, Plot.pointerX({
+      x: "Date",
+      y: "Close",
+      title: d => {
+        const lines = [
+          d3.timeFormat("%B %d, %Y")(d.Date),
+          "",
+          "Price:    \$" + d.Close.toFixed(2)
+        ];
+        if (d.sma) {
+          lines.push(
+            "",
+            "SMA(" + n + "): \$" + d.sma.toFixed(2),
+            "Upper:    \$" + d.upper.toFixed(2),
+            "Lower:    \$" + d.lower.toFixed(2)
+          );
+        }
+        return lines.join("\\n");
+      },
+      fontSize: 12
+    }))
+  ]
+});
+
+// Date range
+const minDate = d3.min(aapl, d => d.Date);
+const maxDate = d3.max(aapl, d => d.Date);
+
+return htl.html\`<div style="font-family: system-ui, sans-serif;">
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600;">AAPL Bollinger Bands</h2>
+  <p style="margin: 0 0 15px 0; font-size: 12px; color: #666;">
+    \${d3.timeFormat("%b %Y")(minDate)} - \${d3.timeFormat("%b %Y")(maxDate)} •
+    \${n}-day MA, \${k}σ bands • Hover for details
+  </p>
+  \${chart}
+  <p style="margin: 10px 0 0 0; font-size: 11px; color: #999;">
+    Blue bands show ±\${k} standard deviations from the \${n}-day moving average.
+    Price near upper band suggests overbought; near lower band suggests oversold.
+  </p>
+</div>\`;`,
+
+  technicalAnalysis: `// Technical Analysis Worksheet
+// Interactive controls for Bollinger Bands, MA, Volume, MACD, and RSI
+
+// Load AAPL stock data with OHLCV
+const response = await fetch('/data/aapl.csv');
+const text = await response.text();
+const lines = text.trim().split('\\n');
+
+const rawData = lines.slice(1).map(line => {
+  const values = line.split(',');
+  return {
+    date: new Date(values[0]),
+    open: +values[1],
+    high: +values[2],
+    low: +values[3],
+    close: +values[4],
+    volume: +values[6]
+  };
+}).filter(d => d.date && !isNaN(d.close))
+  .sort((a, b) => a.date - b.date);
+
+// Technical indicator calculations
+function calcSMA(data, period, key = 'close') {
+  return data.map((d, i) => {
+    if (i < period - 1) return null;
+    const slice = data.slice(i - period + 1, i + 1);
+    return d3.mean(slice, x => x[key]);
+  });
+}
+
+function calcEMA(data, period, key = 'close') {
+  const k = 2 / (period + 1);
+  const ema = [];
+  data.forEach((d, i) => {
+    if (i === 0) ema.push(d[key]);
+    else ema.push(d[key] * k + ema[i-1] * (1 - k));
+  });
+  return ema;
+}
+
+function calcStdDev(data, period, key = 'close') {
+  return data.map((d, i) => {
+    if (i < period - 1) return null;
+    const slice = data.slice(i - period + 1, i + 1);
+    return d3.deviation(slice, x => x[key]);
+  });
+}
+
+function calcRSI(data, period = 14) {
+  const changes = data.map((d, i) => i === 0 ? 0 : d.close - data[i-1].close);
+  const gains = changes.map(c => c > 0 ? c : 0);
+  const losses = changes.map(c => c < 0 ? -c : 0);
+
+  const rsi = [];
+  let avgGain = d3.mean(gains.slice(1, period + 1));
+  let avgLoss = d3.mean(losses.slice(1, period + 1));
+
+  for (let i = 0; i < data.length; i++) {
+    if (i < period) { rsi.push(null); continue; }
+    if (i > period) {
+      avgGain = (avgGain * (period - 1) + gains[i]) / period;
+      avgLoss = (avgLoss * (period - 1) + losses[i]) / period;
+    }
+    const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+    rsi.push(100 - (100 / (1 + rs)));
+  }
+  return rsi;
+}
+
+function calcMACD(data, fast = 12, slow = 26, signal = 9) {
+  const emaFast = calcEMA(data, fast);
+  const emaSlow = calcEMA(data, slow);
+  const macdLine = emaFast.map((f, i) => f - emaSlow[i]);
+
+  // Signal line (EMA of MACD)
+  const signalData = macdLine.map(m => ({ close: m }));
+  const signalLine = calcEMA(signalData, signal);
+  const histogram = macdLine.map((m, i) => m - signalLine[i]);
+
+  return { macdLine, signalLine, histogram };
+}
+
+// Create container with Alpine.js state
+const containerId = 'ta-' + Math.random().toString(36).substr(2, 9);
+
+// Build enriched data with indicators (will recalculate on control change)
+function buildData(params) {
+  const { bollingerPeriod, bollingerSD, maPeriod, rsiPeriod, macdFast, macdSlow, macdSignal, timeRange } = params;
+
+  // Filter by time range
+  const startYear = timeRange[0];
+  const endYear = timeRange[1];
+  const filtered = rawData.filter(d => {
+    const year = d.date.getFullYear();
+    return year >= startYear && year <= endYear;
+  });
+
+  const sma = calcSMA(filtered, bollingerPeriod);
+  const stdDev = calcStdDev(filtered, bollingerPeriod);
+  const ma = calcSMA(filtered, maPeriod);
+  const rsi = calcRSI(filtered, rsiPeriod);
+  const macd = calcMACD(filtered, macdFast, macdSlow, macdSignal);
+
+  return filtered.map((d, i) => ({
+    ...d,
+    color: d.close >= d.open ? '#22c55e' : '#ef4444',
+    sma: sma[i],
+    bollingerUpper: sma[i] ? sma[i] + bollingerSD * stdDev[i] : null,
+    bollingerLower: sma[i] ? sma[i] - bollingerSD * stdDev[i] : null,
+    ma: ma[i],
+    rsi: rsi[i],
+    macd: macd.macdLine[i],
+    macdSignal: macd.signalLine[i],
+    macdHist: macd.histogram[i]
+  }));
+}
+
+// Initial params
+const initParams = {
+  bollingerPeriod: 20,
+  bollingerSD: 2,
+  maPeriod: 50,
+  rsiPeriod: 14,
+  macdFast: 12,
+  macdSlow: 26,
+  macdSignal: 9,
+  timeRange: [2017, 2018]
+};
+
+const data = buildData(initParams);
+const minYear = d3.min(rawData, d => d.date.getFullYear());
+const maxYear = d3.max(rawData, d => d.date.getFullYear());
+
+// Chart dimensions
+const width = 850;
+const marginLeft = 40;
+const marginRight = 60;
+const chartWidth = width - marginLeft - marginRight;
+
+// Get x scale domain
+const xDomain = d3.extent(data, d => d.date);
+const xScale = d3.scaleTime().domain(xDomain).range([marginLeft, width - marginRight]);
+
+// Create all charts WITHOUT individual crosshairs
+const priceChart = Plot.plot({
+  width, height: 300, marginLeft, marginRight, marginBottom: 0,
+  x: { label: null, type: "time", domain: xDomain },
+  y: { label: "Price ($)", axis: "right", grid: true },
+  color: { type: "identity" },
+  marks: [
+    Plot.areaY(data.filter(d => d.bollingerUpper), { x: "date", y1: "bollingerUpper", y2: "bollingerLower", fill: "#3b82f6", fillOpacity: 0.1 }),
+    Plot.lineY(data.filter(d => d.bollingerUpper), { x: "date", y: "bollingerUpper", stroke: "#3b82f6", strokeOpacity: 0.5, strokeWidth: 1 }),
+    Plot.lineY(data.filter(d => d.bollingerLower), { x: "date", y: "bollingerLower", stroke: "#3b82f6", strokeOpacity: 0.5, strokeWidth: 1 }),
+    Plot.ruleX(data, { x: "date", y1: "high", y2: "low", stroke: "color", strokeWidth: 1 }),
+    Plot.ruleX(data, { x: "date", y1: "open", y2: "close", stroke: "color", strokeWidth: 4 }),
+    Plot.lineY(data.filter(d => d.sma), { x: "date", y: "sma", stroke: "#3b82f6", strokeDasharray: "4,2", strokeWidth: 1.5 }),
+    Plot.lineY(data.filter(d => d.ma), { x: "date", y: "ma", stroke: "#f59e0b", strokeWidth: 1.5 })
+  ]
+});
+
+const volumeChart = Plot.plot({
+  width, height: 100, marginLeft, marginRight, marginTop: 20, marginBottom: 0,
+  x: { label: null, type: "time", domain: xDomain, axis: null },
+  y: { label: "Vol", axis: "right", tickFormat: "~s", ticks: 2 },
+  color: { type: "identity" },
+  marks: [ Plot.ruleX(data, { x: "date", y: "volume", stroke: "color", strokeWidth: 3, strokeOpacity: 0.7 }) ]
+});
+
+const macdChart = Plot.plot({
+  width, height: 110, marginLeft, marginRight, marginTop: 20, marginBottom: 0,
+  x: { label: null, type: "time", domain: xDomain, axis: null },
+  y: { label: "MACD", axis: "right", ticks: 2 },
+  marks: [
+    Plot.ruleY([0], { stroke: "#ddd" }),
+    Plot.rectY(data.filter(d => d.macdHist != null), { x: "date", y: "macdHist", fill: d => d.macdHist >= 0 ? "#22c55e" : "#ef4444", fillOpacity: 0.6, interval: d3.utcDay }),
+    Plot.lineY(data.filter(d => d.macd != null), { x: "date", y: "macd", stroke: "#f59e0b", strokeWidth: 1.5 }),
+    Plot.lineY(data.filter(d => d.macdSignal != null), { x: "date", y: "macdSignal", stroke: "#8b5cf6", strokeWidth: 1.5 })
+  ]
+});
+
+const rsiChart = Plot.plot({
+  width, height: 120, marginLeft, marginRight, marginTop: 20, marginBottom: 25,
+  x: { label: "Date", type: "time", domain: xDomain },
+  y: { label: "RSI", axis: "right", domain: [0, 100], ticks: 2 },
+  marks: [
+    Plot.areaY(data.filter(d => d.rsi != null), { x: "date", y1: () => 30, y2: () => 70, fill: "#e0f2fe", fillOpacity: 0.5 }),
+    Plot.ruleY([70], { stroke: "#93c5fd", strokeDasharray: "4,2" }),
+    Plot.ruleY([30], { stroke: "#93c5fd", strokeDasharray: "4,2" }),
+    Plot.ruleY([50], { stroke: "#ddd" }),
+    Plot.lineY(data.filter(d => d.rsi != null), { x: "date", y: "rsi", stroke: d => d.rsi > 70 ? "#ef4444" : d.rsi < 30 ? "#22c55e" : "#6366f1", strokeWidth: 1.5, z: null })
+  ]
+});
+
+// Build container with unified crosshair
+const container = document.createElement('div');
+container.id = containerId;
+container.style.cssText = 'font-family: system-ui, sans-serif;';
+
+// Header
+container.innerHTML = \`
+  <h2 style="margin: 0 0 5px 0; font-size: 18px; font-weight: 600;">📈 AAPL Technical Analysis</h2>
+  <div style="margin: 0 0 15px 0; font-size: 12px; color: #666; display: flex; flex-wrap: wrap; gap: 4px 12px;">
+    <span style="white-space: nowrap;">\${d3.timeFormat("%b %Y")(d3.min(data, d => d.date))} – \${d3.timeFormat("%b %Y")(d3.max(data, d => d.date))}</span>
+    <span style="white-space: nowrap;">\${data.length} trading days</span>
+    <span style="white-space: nowrap;">Hover for details</span>
+  </div>
+  <div style="background: #f8fafc; border-radius: 8px; padding: 12px 16px; margin-bottom: 15px; display: flex; flex-wrap: wrap; gap: 20px; font-size: 12px;">
+    <div><strong style="color: #3b82f6;">Bollinger:</strong> <span style="color: #666;">\${initParams.bollingerPeriod}-day, \${initParams.bollingerSD}σ</span></div>
+    <div><strong style="color: #f59e0b;">MA:</strong> <span style="color: #666;">\${initParams.maPeriod}-day</span></div>
+    <div><strong style="color: #6366f1;">RSI:</strong> <span style="color: #666;">\${initParams.rsiPeriod}-period</span></div>
+    <div><strong style="color: #8b5cf6;">MACD:</strong> <span style="color: #666;">\${initParams.macdFast}/\${initParams.macdSlow}/\${initParams.macdSignal}</span></div>
+  </div>
+\`;
+
+// Charts wrapper with unified crosshair
+const chartsWrapper = document.createElement('div');
+chartsWrapper.style.cssText = 'position: relative;';
+chartsWrapper.appendChild(priceChart);
+chartsWrapper.appendChild(volumeChart);
+chartsWrapper.appendChild(macdChart);
+chartsWrapper.appendChild(rsiChart);
+
+// Unified crosshair line
+const crosshair = document.createElement('div');
+crosshair.style.cssText = 'position: absolute; top: 0; width: 1px; height: 100%; border-left: 1px dashed #666; pointer-events: none; display: none; z-index: 50;';
+chartsWrapper.appendChild(crosshair);
+
+// Unified tooltip
+const tooltip = document.createElement('div');
+tooltip.style.cssText = 'position: absolute; background: white; border: 1px solid #ddd; border-radius: 4px; padding: 10px 14px; font-size: 11px; line-height: 1.5; pointer-events: none; display: none; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: 100;';
+chartsWrapper.appendChild(tooltip);
+
+// Mouse tracking
+chartsWrapper.addEventListener('mousemove', (e) => {
+  const rect = chartsWrapper.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+
+  if (x < marginLeft || x > width - marginRight) {
+    crosshair.style.display = 'none';
+    tooltip.style.display = 'none';
+    return;
+  }
+
+  // Find nearest data point by date
+  const hoverDate = xScale.invert(x);
+  const bisect = d3.bisector(d => d.date).left;
+  const index = bisect(data, hoverDate);
+  const d0 = data[index - 1];
+  const d1 = data[index];
+  const d = !d0 ? d1 : !d1 ? d0 : (hoverDate - d0.date > d1.date - hoverDate ? d1 : d0);
+
+  if (!d) return;
+
+  // Position crosshair
+  const barX = xScale(d.date);
+  crosshair.style.left = barX + 'px';
+  crosshair.style.display = 'block';
+
+  // Build tooltip content
+  const changeColor = d.close >= d.open ? '#22c55e' : '#ef4444';
+  const rsiStatus = d.rsi > 70 ? ' <span style="color:#ef4444">(Overbought)</span>' : d.rsi < 30 ? ' <span style="color:#22c55e">(Oversold)</span>' : '';
+
+  tooltip.innerHTML = \`
+    <div style="font-weight: 600; margin-bottom: 6px; border-bottom: 1px solid #eee; padding-bottom: 6px;">\${d3.timeFormat("%B %d, %Y")(d.date)}</div>
+    <div style="display: grid; grid-template-columns: auto auto; gap: 4px 16px;">
+      <span style="color: #666;">Open:</span><span style="font-variant-numeric: tabular-nums;">\$\${d.open.toFixed(2)}</span>
+      <span style="color: #666;">High:</span><span style="font-variant-numeric: tabular-nums;">\$\${d.high.toFixed(2)}</span>
+      <span style="color: #666;">Low:</span><span style="font-variant-numeric: tabular-nums;">\$\${d.low.toFixed(2)}</span>
+      <span style="color: #666;">Close:</span><span style="font-variant-numeric: tabular-nums; color: \${changeColor}; font-weight: 500;">\$\${d.close.toFixed(2)}</span>
+    </div>
+    <div style="border-top: 1px solid #eee; margin-top: 6px; padding-top: 6px; display: grid; grid-template-columns: auto auto; gap: 4px 16px;">
+      <span style="color: #666;">Volume:</span><span>\${d3.format(",")(d.volume)}</span>
+      \${d.sma ? '<span style="color: #3b82f6;">SMA(20):</span><span>\$' + d.sma.toFixed(2) + '</span>' : ''}
+      \${d.ma ? '<span style="color: #f59e0b;">MA(50):</span><span>\$' + d.ma.toFixed(2) + '</span>' : ''}
+    </div>
+    <div style="border-top: 1px solid #eee; margin-top: 6px; padding-top: 6px; display: grid; grid-template-columns: auto auto; gap: 4px 16px;">
+      \${d.macd != null ? '<span style="color: #f59e0b;">MACD:</span><span>' + d.macd.toFixed(2) + '</span>' : ''}
+      \${d.macdSignal != null ? '<span style="color: #8b5cf6;">Signal:</span><span>' + d.macdSignal.toFixed(2) + '</span>' : ''}
+      \${d.rsi != null ? '<span style="color: #6366f1;">RSI:</span><span>' + d.rsi.toFixed(1) + rsiStatus + '</span>' : ''}
+    </div>
+  \`;
+
+  tooltip.style.display = 'block';
+  const tooltipX = barX + 15;
+  tooltip.style.left = (tooltipX + 200 > width ? barX - 220 : tooltipX) + 'px';
+  tooltip.style.top = '10px';
+});
+
+chartsWrapper.addEventListener('mouseleave', () => {
+  crosshair.style.display = 'none';
+  tooltip.style.display = 'none';
+});
+
+container.appendChild(chartsWrapper);
+
+// Footer
+const footer = document.createElement('div');
+footer.style.cssText = 'margin-top: 15px; font-size: 11px; color: #999; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;';
+footer.innerHTML = \`
+  <div><strong>Price Chart:</strong> Candlesticks with Bollinger Bands (blue) and MA (orange)</div>
+  <div><strong>Volume:</strong> Daily volume colored by price direction</div>
+  <div><strong>MACD:</strong> Orange = MACD, Purple = Signal, Bars = Histogram</div>
+  <div><strong>RSI:</strong> >70 overbought (red), <30 oversold (green)</div>
+\`;
+container.appendChild(footer);
+
+return container;`,
+
+  stockGrid: `// Bloomberg-Style Stock Grid
+// Mini charts for multiple stocks in a grid layout
+
+// Stock configurations
+const stockConfigs = [
+  { symbol: 'AAPL', name: 'Apple Inc.', color: '#555555' },
+  { symbol: 'AMZN', name: 'Amazon.com', color: '#ff9900' },
+  { symbol: 'GOOG', name: 'Alphabet Inc.', color: '#4285f4' },
+  { symbol: 'IBM', name: 'IBM Corp.', color: '#006699' },
+  { symbol: 'TSLA', name: 'Tesla Inc.', color: '#cc0000', file: 'Nasdaq_TSLA.csv', dateFormat: '%m/%d/%Y' }
+];
+
+// Load stock data
+async function loadStock(config) {
+  const file = config.file || \`\${config.symbol.toLowerCase()}.csv\`;
+  const response = await fetch(\`/data/\${file}\`);
+  const text = await response.text();
+  const lines = text.trim().split('\\n');
+  const parseDate = config.dateFormat ? d3.timeParse(config.dateFormat) : d => new Date(d);
+
+  const data = lines.slice(1).map(line => {
+    const values = line.split(',');
+    return {
+      Date: parseDate(values[0]),
+      Close: +values[config.file ? 1 : 4] // TSLA has different column order
+    };
+  }).filter(d => d.Date && !isNaN(d.Close))
+    .sort((a, b) => a.Date - b.Date);
+
+  // Get last 90 days for sparkline
+  const recent = data.slice(-90);
+  const latest = recent[recent.length - 1];
+  const previous = recent[recent.length - 2];
+  const oldest = recent[0];
+
+  return {
+    ...config,
+    data: recent,
+    price: latest.Close,
+    change: ((latest.Close - previous.Close) / previous.Close) * 100,
+    periodChange: ((latest.Close - oldest.Close) / oldest.Close) * 100,
+    high: d3.max(recent, d => d.Close),
+    low: d3.min(recent, d => d.Close)
+  };
+}
+
+const stocks = await Promise.all(stockConfigs.map(loadStock));
+
+// Create mini sparkline chart with tooltip
+function createSparkline(stock) {
+  return Plot.plot({
+    width: 200,
+    height: 50,
+    margin: 0,
+    marginLeft: 2,
+    marginRight: 2,
+    marginTop: 5,
+    marginBottom: 5,
+    x: { axis: null },
+    y: { axis: null, domain: [stock.low * 0.99, stock.high * 1.01] },
+    marks: [
+      Plot.areaY(stock.data, {
+        x: "Date",
+        y: "Close",
+        fill: stock.change >= 0 ? "#dcfce7" : "#fee2e2",
+        fillOpacity: 0.5
+      }),
+      Plot.lineY(stock.data, {
+        x: "Date",
+        y: "Close",
+        stroke: stock.change >= 0 ? "#22c55e" : "#ef4444",
+        strokeWidth: 1.5
+      }),
+      // Hover tooltip
+      Plot.dot(stock.data, Plot.pointerX({
+        x: "Date",
+        y: "Close",
+        fill: stock.change >= 0 ? "#22c55e" : "#ef4444",
+        r: 3
+      })),
+      Plot.tip(stock.data, Plot.pointerX({
+        x: "Date",
+        y: "Close",
+        title: d => d3.timeFormat("%b %d")(d.Date) + ": \$" + d.Close.toFixed(2),
+        fontSize: 10
+      }))
+    ]
+  });
+}
+
+// Create stock card
+function createCard(stock) {
+  const sparkline = createSparkline(stock);
+  const changeColor = stock.change >= 0 ? "#22c55e" : "#ef4444";
+  const changeIcon = stock.change >= 0 ? "▲" : "▼";
+  const periodColor = stock.periodChange >= 0 ? "#22c55e" : "#ef4444";
+
+  const card = document.createElement("div");
+  card.style.cssText = \`
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 220px;
+    overflow: visible;
+    position: relative;
+  \`;
+
+  card.innerHTML = \`
+    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+      <div>
+        <div style="font-weight: 700; font-size: 16px; color: \${stock.color};">\${stock.symbol}</div>
+        <div style="font-size: 11px; color: #6b7280;">\${stock.name}</div>
+      </div>
+      <div style="text-align: right;">
+        <div style="font-weight: 600; font-size: 18px; font-variant-numeric: tabular-nums;">$\${stock.price.toFixed(2)}</div>
+        <div style="font-size: 12px; color: \${changeColor}; font-variant-numeric: tabular-nums;">
+          \${changeIcon} \${Math.abs(stock.change).toFixed(2)}%
+        </div>
+      </div>
+    </div>
+  \`;
+
+  card.appendChild(sparkline);
+
+  const footer = document.createElement("div");
+  footer.style.cssText = "display: flex; justify-content: space-between; font-size: 10px; color: #9ca3af;";
+  footer.innerHTML = \`
+    <span>90d: <span style="color: \${periodColor}; font-weight: 500;">\${stock.periodChange >= 0 ? '+' : ''}\${stock.periodChange.toFixed(1)}%</span></span>
+    <span>H: $\${stock.high.toFixed(2)} L: $\${stock.low.toFixed(2)}</span>
+  \`;
+  card.appendChild(footer);
+
+  return card;
+}
+
+// Create grid container
+const grid = document.createElement("div");
+grid.style.cssText = \`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  max-width: 100%;
+\`;
+
+stocks.forEach(stock => grid.appendChild(createCard(stock)));
+
+// Get date range
+const allDates = stocks.flatMap(s => s.data.map(d => d.Date));
+const minDate = d3.min(allDates);
+const maxDate = d3.max(allDates);
+
+return htl.html\`<div style="font-family: system-ui, sans-serif;">
+  <h2 style="margin: 0 0 5px 0; font-size: 18px; font-weight: 600;">Stock Dashboard</h2>
+  <p style="margin: 0 0 15px 0; font-size: 12px; color: #666;">
+    Last 90 trading days • \${d3.timeFormat("%b %d, %Y")(maxDate)}
+  </p>
+  \${grid}
+  <p style="margin: 15px 0 0 0; font-size: 11px; color: #999;">
+    Data: Yahoo Finance & NASDAQ historical prices
+  </p>
+</div>\`;`,
+
+  barChartRace: `// Bar Chart Race - Brand Values Over Time
+// Animated racing bar chart showing top brands by value
+// Data: Interbrand's Best Global Brands (2000-2021)
+
+// Load and parse CSV data
+const response = await fetch('/data/category-brands.csv');
+const text = await response.text();
+const lines = text.trim().split('\\n');
+const headers = lines[0].split(',');
+
+const data = lines.slice(1).map(line => {
+  const values = line.split(',');
+  return {
+    date: new Date(values[0]),
+    name: values[1],
+    category: values[2],
+    value: +values[3]
+  };
+});
+
+// Configuration
+const n = 12; // Number of bars to show
+const duration = 250; // Animation duration per keyframe
+const barSize = 48;
+const marginTop = 16;
+const marginRight = 6;
+const marginBottom = 6;
+const marginLeft = 0;
+const width = 800;
+const height = marginTop + barSize * (n + 1 + 0.1) + marginBottom;
+
+// Process data into keyframes
+const names = new Set(data.map(d => d.name));
+const datevalues = Array.from(
+  d3.rollup(data, ([d]) => d.value, d => +d.date, d => d.name)
+).map(([date, data]) => [new Date(date), data])
+ .sort(([a], [b]) => d3.ascending(a, b));
+
+const k = 10; // Interpolation frames between keyframes
+
+function rank(value) {
+  const data = Array.from(names, name => ({name, value: value(name) || 0}));
+  data.sort((a, b) => d3.descending(a.value, b.value));
+  for (let i = 0; i < data.length; ++i) data[i].rank = Math.min(n, i);
+  return data;
+}
+
+// Generate keyframes with interpolation
+const keyframes = [];
+let ka, a, kb, b;
+for (let i = 0; i < datevalues.length - 1; i++) {
+  [ka, a] = datevalues[i];
+  [kb, b] = datevalues[i + 1];
+  for (let j = 0; j < k; ++j) {
+    const t = j / k;
+    keyframes.push([
+      new Date(+ka * (1 - t) + +kb * t),
+      rank(name => (a.get(name) || 0) * (1 - t) + (b.get(name) || 0) * t)
+    ]);
+  }
+}
+keyframes.push([new Date(kb), rank(name => b.get(name) || 0)]);
+
+// Build prev/next maps for smooth transitions
+const nameframes = d3.groups(keyframes.flatMap(([, data]) => data), d => d.name);
+const prev = new Map(nameframes.flatMap(([, data]) => d3.pairs(data, (a, b) => [b, a])));
+const next = new Map(nameframes.flatMap(([, data]) => d3.pairs(data)));
+
+// Color scale by category
+const categoryByName = new Map(data.map(d => [d.name, d.category]));
+const colorScale = d3.scaleOrdinal(d3.schemeTableau10).domain([...new Set(data.map(d => d.category))]);
+const color = d => colorScale(categoryByName.get(d.name));
+
+// Scales
+const y = d3.scaleBand()
+  .domain(d3.range(n + 1))
+  .rangeRound([marginTop, marginTop + barSize * (n + 1 + 0.1)])
+  .padding(0.1);
+
+const x = d3.scaleLinear([0, 1], [marginLeft, width - marginRight]);
+
+const formatNumber = d3.format(",d");
+const formatDate = d3.utcFormat("%Y");
+
+// Create SVG
+const svg = d3.create("svg")
+  .attr("viewBox", [0, 0, width, height])
+  .attr("width", width)
+  .attr("height", height)
+  .attr("style", "max-width: 100%; height: auto; font-family: system-ui, sans-serif;");
+
+// Add bars group
+const barGroup = svg.append("g").attr("fill-opacity", 0.6);
+
+// Add axis group
+const axisGroup = svg.append("g").attr("transform", \`translate(0,\${marginTop})\`);
+
+// Add labels group
+const labelGroup = svg.append("g")
+  .style("font-size", "12px")
+  .style("font-weight", "bold")
+  .style("font-family", "system-ui, -apple-system, sans-serif")
+  .style("font-variant-numeric", "tabular-nums")
+  .attr("text-anchor", "end");
+
+// Add year ticker
+const ticker = svg.append("text")
+  .style("font-size", barSize + "px")
+  .style("font-weight", "bold")
+  .style("font-family", "system-ui, -apple-system, sans-serif")
+  .style("font-variant-numeric", "tabular-nums")
+  .attr("text-anchor", "end")
+  .attr("x", width - 6)
+  .attr("y", marginTop + barSize * (n - 0.45))
+  .attr("dy", "0.32em")
+  .text(formatDate(keyframes[0][0]));
+
+// Animation state
+let frameIndex = 0;
+let animationId = null;
+let isPlaying = false;
+
+function updateChart(keyframe, instant = false) {
+  const [date, frameData] = keyframe;
+  const topData = frameData.slice(0, n);
+
+  x.domain([0, topData[0].value]);
+
+  const t = instant ? svg.transition().duration(0) : svg.transition().duration(duration).ease(d3.easeLinear);
+
+  // Update axis
+  const axis = d3.axisTop(x).ticks(width / 160).tickSizeOuter(0).tickSizeInner(-barSize * (n + y.padding()));
+  axisGroup.transition(t).call(axis);
+  axisGroup.select(".tick:first-of-type text").remove();
+  axisGroup.selectAll(".tick:not(:first-of-type) line").attr("stroke", "white");
+  axisGroup.select(".domain").remove();
+
+  // Update bars
+  barGroup.selectAll("rect")
+    .data(topData, d => d.name)
+    .join(
+      enter => enter.append("rect")
+        .attr("fill", color)
+        .attr("height", y.bandwidth())
+        .attr("x", x(0))
+        .attr("y", d => y((prev.get(d) || d).rank))
+        .attr("width", d => x((prev.get(d) || d).value) - x(0)),
+      update => update,
+      exit => exit.transition(t).remove()
+        .attr("y", d => y((next.get(d) || d).rank))
+        .attr("width", d => x((next.get(d) || d).value) - x(0))
+    )
+    .transition(t)
+    .attr("y", d => y(d.rank))
+    .attr("width", d => x(d.value) - x(0));
+
+  // Update labels
+  labelGroup.selectAll("text")
+    .data(topData, d => d.name)
+    .join(
+      enter => {
+        const text = enter.append("text")
+          .attr("transform", d => \`translate(\${x((prev.get(d) || d).value)},\${y((prev.get(d) || d).rank)})\`)
+          .attr("y", y.bandwidth() / 2)
+          .attr("x", -6)
+          .attr("dy", "-0.25em")
+          .style("font-weight", "bold")
+          .text(d => d.name);
+        text.append("tspan")
+          .attr("fill-opacity", 0.7)
+          .attr("font-weight", "normal")
+          .style("font-variant-numeric", "tabular-nums")
+          .attr("x", -6)
+          .attr("dy", "1.15em")
+          .text(d => formatNumber(d.value));
+        return text;
+      },
+      update => update,
+      exit => exit.transition(t).remove()
+        .attr("transform", d => \`translate(\${x((next.get(d) || d).value)},\${y((next.get(d) || d).rank)})\`)
+    )
+    .transition(t)
+    .attr("transform", d => \`translate(\${x(d.value)},\${y(d.rank)})\`)
+    .select("tspan")
+    .text(d => formatNumber(d.value));
+
+  // Update ticker
+  ticker.text(formatDate(date));
+}
+
+function play() {
+  if (isPlaying) return;
+  isPlaying = true;
+
+  function step() {
+    if (frameIndex >= keyframes.length) {
+      isPlaying = false;
+      playBtn.textContent = "▶ Replay";
+      frameIndex = 0;
+      return;
+    }
+    updateChart(keyframes[frameIndex]);
+    frameIndex++;
+    animationId = setTimeout(step, duration);
+  }
+  playBtn.textContent = "⏸ Pause";
+  step();
+}
+
+function pause() {
+  isPlaying = false;
+  if (animationId) clearTimeout(animationId);
+  playBtn.textContent = "▶ Play";
+}
+
+function reset() {
+  pause();
+  frameIndex = 0;
+  updateChart(keyframes[0], true);
+  playBtn.textContent = "▶ Play";
+}
+
+// Initialize first frame
+updateChart(keyframes[0], true);
+
+// Create controls
+const controls = document.createElement("div");
+controls.style.cssText = "margin-bottom: 10px; display: flex; gap: 8px;";
+
+const playBtn = document.createElement("button");
+playBtn.textContent = "▶ Play";
+playBtn.style.cssText = "padding: 8px 16px; cursor: pointer; border: 1px solid #ccc; border-radius: 4px; background: #f5f5f5;";
+playBtn.onclick = () => isPlaying ? pause() : play();
+
+const resetBtn = document.createElement("button");
+resetBtn.textContent = "↺ Reset";
+resetBtn.style.cssText = "padding: 8px 16px; cursor: pointer; border: 1px solid #ccc; border-radius: 4px; background: #f5f5f5;";
+resetBtn.onclick = reset;
+
+controls.appendChild(playBtn);
+controls.appendChild(resetBtn);
+
+// Return container with controls and chart
+return htl.html\`<div>
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600;">Bar Chart Race: Top Global Brands</h2>
+  <p style="margin: 0 0 10px 0; font-size: 12px; color: #666;">
+    Brand values in millions USD (2000-2021) • \${keyframes.length} frames
+  </p>
+  \${controls}
+  \${svg.node()}
+  <p style="margin: 10px 0 0 0; font-size: 11px; color: #999;">
+    Data: Interbrand's Best Global Brands • Colors represent industry categories
+  </p>
+</div>\`;`,
+
+  waffleChart: `// Waffle Chart - Territory Profit Distribution
+// Each cell represents ~1% of total profit
+
+// Territory profit data
+const rawData = [
+  { territory: "External", profit: 486695.35 },
+  { territory: "Far West", profit: 4734107.95 },
+  { territory: "Great Lakes", profit: 4727552.85 },
+  { territory: "Mideast", profit: 6274200.75 },
+  { territory: "New England", profit: 1816385.25 },
+  { territory: "Plains", profit: 5540655.9 },
+  { territory: "Rocky Mountain", profit: 2575729.45 },
+  { territory: "Southeast", profit: 9017232.65 },
+  { territory: "Southwest", profit: 5619673.5 }
+];
+
+// Helpers
+const sequence = (length) => Array.from({ length }, (_, i) => i);
+const toCurrency = (num) => d3.format("$,.2f")(num);
+
+// Calculate ratios
+const total = rawData.reduce((a, b) => a + Math.abs(b.profit), 0);
+const chartData = rawData.map(d => ({
+  territory: d.territory,
+  profit: d.profit,
+  ratio: d.profit / total * 100
+}));
+
+// Config
+const waffleSize = 400;
+const width = 700;
+const height = 450;
+
+const color = d3.scaleOrdinal(d3.schemeTableau10).domain(sequence(chartData.length));
+const scale = d3.scaleBand().domain(sequence(10)).range([0, waffleSize]).padding(0.1);
+
+// Generate waffle cells (100 cells = 100%)
+const max = chartData.length;
+let index = 0, curr = 1, accu = Math.round(chartData[0].ratio);
+const waffle = [];
+
+for (let y = 9; y >= 0; y--) {
+  for (let x = 0; x < 10; x++) {
+    if (curr > accu && index < max) {
+      let r = Math.round(chartData[++index]?.ratio || 0);
+      while (r === 0 && index < max) r = Math.round(chartData[++index]?.ratio || 0);
+      accu += r;
+    }
+    waffle.push({ x, y, index: index < max ? index : -1 });
+    curr++;
+  }
+}
+
+// Build SVG
+const svg = d3.create("svg")
+  .attr("width", width)
+  .attr("height", height)
+  .attr("viewBox", [0, 0, width, height]);
+
+const g = svg.append("g").attr("class", "waffle");
+
+const cellSize = scale.bandwidth();
+const half = cellSize / 2;
+
+// Draw cells
+const cells = g.selectAll("rect")
+  .data(waffle)
+  .join("rect")
+  .attr("x", d => scale(d.x))
+  .attr("y", 0)
+  .attr("rx", 3).attr("ry", 3)
+  .attr("width", cellSize)
+  .attr("height", cellSize)
+  .attr("fill", d => d.index === -1 ? "#ddd" : color(d.index));
+
+// Add tooltips
+cells.append("title").text(d => {
+  if (d.index === -1) return "";
+  const cd = chartData[d.index];
+  return \`\${cd.territory}\\n\${toCurrency(cd.profit)} (\${cd.ratio.toFixed(1)}%)\`;
+});
+
+// Animate cells dropping
+cells.transition()
+  .duration(d => d.y * 100)
+  .ease(d3.easeBounce)
+  .attr("y", d => scale(d.y));
+
+// Draw legend
+const legend = svg.selectAll(".legend")
+  .data(chartData)
+  .join("g")
+  .attr("class", "legend")
+  .attr("transform", (d, i) => \`translate(\${waffleSize + 20},\${i * 28})\`)
+  .style("cursor", "pointer");
+
+legend.append("rect")
+  .attr("rx", 3).attr("ry", 3)
+  .attr("width", 24).attr("height", 18)
+  .attr("fill", (d, i) => color(i));
+
+legend.append("text")
+  .attr("dx", 32)
+  .attr("dy", 13)
+  .style("font-size", "12px")
+  .text((d, i) => \`\${d.territory} (\${d.ratio.toFixed(1)}%)\`);
+
+// Highlight on hover
+legend.on("mouseover", function(e, d) {
+  const i = chartData.indexOf(d);
+  cells.transition().duration(300)
+    .attr("fill", cd => cd.index === i ? color(cd.index) : "#ccc");
+}).on("mouseout", () => {
+  cells.transition().duration(300)
+    .attr("fill", cd => cd.index === -1 ? "#ddd" : color(cd.index));
+});
+
+return htl.html\`<div>
+  <h2 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 600;">Territory Profit Distribution</h2>
+  <p style="margin: 0 0 10px 0; font-size: 12px; color: #666;">
+    Each cell represents ~1% of total profit (\${toCurrency(total)})
+  </p>
+  \${svg.node()}
+</div>\`;`,
+
+  employmentChart: `// Employment Performance Chart - US Employment by Sector
+// Visualizes job growth/decline across industries over time
+// Data: U.S. Bureau of Labor Statistics (2000-2020)
+
+// Load unemployment data
+const response = await fetch('/data/unemp.csv');
+const text = await response.text();
+const lines = text.trim().split('\\n');
+const headers = lines[0].split(',');
+const categories = headers.slice(1); // All sector columns
+
+// Parse data
+const rawData = lines.slice(1).map(line => {
+  const values = line.split(',');
+  const row = { month: values[0] };
+  categories.forEach((cat, i) => row[cat] = +values[i + 1]);
+  return row;
+});
+
+// Config
+const width = 900;
+const height = 500;
+const margin = { top: 40, right: 180, bottom: 60, left: 60 };
+const innerWidth = width - margin.left - margin.right;
+const innerHeight = height - margin.top - margin.bottom;
+
+// State
+let isDark = false;
+let showGrowthRate = false;
+let startYear = 0;
+let frameYears = 5;
+let highlightedCategory = null;
+
+// Color schemes
+const posColors = d3.interpolateBlues;
+const negColors = d3.interpolateReds;
+
+function getDataSlice() {
+  const startIdx = startYear * 12 + 1;
+  const endIdx = Math.min(startIdx + frameYears * 12, rawData.length);
+  return rawData.slice(startIdx, endIdx);
+}
+
+function calculateGrowth(data) {
+  const result = [];
+  for (let i = 1; i < data.length; i++) {
+    const prev = data[i - 1];
+    const curr = data[i];
+    const row = { month: curr.month };
+    categories.forEach(cat => {
+      const change = curr[cat] - prev[cat];
+      const rate = prev[cat] ? (change / prev[cat]) * 100 : 0;
+      row[cat] = showGrowthRate ? rate : change;
+    });
+    result.push(row);
+  }
+  return result;
+}
+
+function render() {
+  const data = getDataSlice();
+  const growthData = calculateGrowth(data);
+
+  const bg = isDark ? "#1a1a1a" : "#fff";
+  const fg = isDark ? "#fff" : "#000";
+  const gridColor = isDark ? "#333" : "#eee";
+
+  // Create SVG
+  const svg = d3.create("svg")
+    .attr("width", width)
+    .attr("height", height)
+    .style("background", bg);
+
+  const g = svg.append("g")
+    .attr("transform", \`translate(\${margin.left},\${margin.top})\`);
+
+  // Scales
+  const xScale = d3.scalePoint()
+    .domain(growthData.map(d => d.month))
+    .range([0, innerWidth])
+    .padding(0.5);
+
+  const allValues = growthData.flatMap(d => categories.map(c => d[c]));
+  const maxAbs = d3.max(allValues.map(Math.abs));
+
+  const yScale = d3.scaleLinear()
+    .domain([-maxAbs, maxAbs])
+    .range([innerHeight, 0])
+    .nice();
+
+  // Grid
+  g.append("g")
+    .attr("class", "grid")
+    .selectAll("line")
+    .data(yScale.ticks(10))
+    .join("line")
+    .attr("x1", 0)
+    .attr("x2", innerWidth)
+    .attr("y1", d => yScale(d))
+    .attr("y2", d => yScale(d))
+    .attr("stroke", gridColor)
+    .attr("stroke-dasharray", d => d === 0 ? "none" : "2,2");
+
+  // Zero line
+  g.append("line")
+    .attr("x1", 0)
+    .attr("x2", innerWidth)
+    .attr("y1", yScale(0))
+    .attr("y2", yScale(0))
+    .attr("stroke", fg)
+    .attr("stroke-width", 1);
+
+  // Color scale for values
+  const colorScale = d3.scaleSequential()
+    .domain([-maxAbs, maxAbs])
+    .interpolator(d3.interpolateRdYlBu);
+
+  // Draw dots for each category
+  const categoryColor = d3.scaleOrdinal(d3.schemeTableau10).domain(categories);
+
+  categories.forEach((cat, catIdx) => {
+    const dots = g.selectAll(\`.dot-\${catIdx}\`)
+      .data(growthData)
+      .join("circle")
+      .attr("class", \`dot-\${catIdx}\`)
+      .attr("cx", d => xScale(d.month))
+      .attr("cy", d => yScale(d[cat]))
+      .attr("r", 4)
+      .attr("fill", d => colorScale(d[cat]))
+      .attr("stroke", categoryColor(cat))
+      .attr("stroke-width", highlightedCategory === cat ? 2 : 0)
+      .attr("opacity", highlightedCategory && highlightedCategory !== cat ? 0.2 : 0.8)
+      .style("cursor", "pointer");
+
+    dots.append("title")
+      .text(d => \`\${cat}\\n\${d.month}\\nChange: \${showGrowthRate ? d[cat].toFixed(2) + '%' : d3.format("+,")(d[cat])}\`);
+
+    dots.on("click", () => {
+      highlightedCategory = highlightedCategory === cat ? null : cat;
+      updateChart();
+    });
+  });
+
+  // X axis (show every 12th month = yearly)
+  const xAxis = g.append("g")
+    .attr("transform", \`translate(0,\${innerHeight})\`)
+    .call(d3.axisBottom(xScale)
+      .tickValues(growthData.filter((d, i) => i % 12 === 0).map(d => d.month))
+      .tickFormat(d => d.split(' ')[1]));
+  xAxis.selectAll("text").attr("fill", fg);
+  xAxis.selectAll("line, path").attr("stroke", fg);
+
+  // Y axis
+  const yAxis = g.append("g")
+    .call(d3.axisLeft(yScale).tickFormat(d => showGrowthRate ? d + '%' : d3.format(",")(d)));
+  yAxis.selectAll("text").attr("fill", fg);
+  yAxis.selectAll("line, path").attr("stroke", fg);
+
+  // Legend
+  const legend = svg.append("g")
+    .attr("transform", \`translate(\${width - margin.right + 10}, \${margin.top})\`);
+
+  categories.slice(0, 10).forEach((cat, i) => {
+    const lg = legend.append("g")
+      .attr("transform", \`translate(0, \${i * 18})\`)
+      .style("cursor", "pointer")
+      .on("click", () => {
+        highlightedCategory = highlightedCategory === cat ? null : cat;
+        updateChart();
+      });
+
+    lg.append("rect")
+      .attr("width", 12)
+      .attr("height", 12)
+      .attr("fill", categoryColor(cat))
+      .attr("opacity", highlightedCategory && highlightedCategory !== cat ? 0.3 : 1);
+
+    lg.append("text")
+      .attr("x", 16)
+      .attr("y", 10)
+      .attr("fill", fg)
+      .attr("font-size", "10px")
+      .attr("opacity", highlightedCategory && highlightedCategory !== cat ? 0.3 : 1)
+      .text(cat.length > 15 ? cat.slice(0, 14) + '...' : cat);
+  });
+
+  // Title
+  svg.append("text")
+    .attr("x", margin.left)
+    .attr("y", 20)
+    .attr("fill", fg)
+    .attr("font-size", "14px")
+    .attr("font-weight", "bold")
+    .text(\`US Employment \${showGrowthRate ? 'Growth Rate' : 'Change'} by Sector\`);
+
+  // Color legend
+  const colorLegend = svg.append("g")
+    .attr("transform", \`translate(\${margin.left + 300}, 12)\`);
+
+  const gradientId = "color-gradient";
+  const defs = svg.append("defs");
+  const gradient = defs.append("linearGradient")
+    .attr("id", gradientId);
+  gradient.append("stop").attr("offset", "0%").attr("stop-color", colorScale(-maxAbs));
+  gradient.append("stop").attr("offset", "50%").attr("stop-color", colorScale(0));
+  gradient.append("stop").attr("offset", "100%").attr("stop-color", colorScale(maxAbs));
+
+  colorLegend.append("rect")
+    .attr("width", 100)
+    .attr("height", 10)
+    .attr("fill", \`url(#\${gradientId})\`);
+
+  colorLegend.append("text")
+    .attr("x", 0).attr("y", 20)
+    .attr("fill", fg).attr("font-size", "9px")
+    .text(showGrowthRate ? \`-\${maxAbs.toFixed(1)}%\` : \`-\${d3.format(",")(maxAbs)}\`);
+
+  colorLegend.append("text")
+    .attr("x", 100).attr("y", 20)
+    .attr("fill", fg).attr("font-size", "9px")
+    .attr("text-anchor", "end")
+    .text(showGrowthRate ? \`+\${maxAbs.toFixed(1)}%\` : \`+\${d3.format(",")(maxAbs)}\`);
+
+  return svg.node();
+}
+
+// Controls
+const controls = document.createElement("div");
+controls.style.cssText = "margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; font-size: 12px;";
+
+// Theme toggle
+const themeLabel = document.createElement("label");
+themeLabel.innerHTML = '<input type="checkbox" id="theme-toggle"> Dark Mode';
+themeLabel.style.cursor = "pointer";
+
+// Growth rate toggle
+const rateLabel = document.createElement("label");
+rateLabel.innerHTML = '<input type="checkbox" id="rate-toggle"> Growth Rate %';
+rateLabel.style.cursor = "pointer";
+
+// Year slider
+const yearDiv = document.createElement("div");
+yearDiv.innerHTML = \`Start Year: <select id="year-select">
+  \${Array.from({length: 16}, (_, i) => \`<option value="\${i}">\${2001 + i}</option>\`).join('')}
+</select>\`;
+
+// Frame years
+const frameDiv = document.createElement("div");
+frameDiv.innerHTML = \`Duration: <select id="frame-select">
+  \${[3,4,5,6,7,8,9,10].map(y => \`<option value="\${y}" \${y===5?'selected':''}>\${y} Years</option>\`).join('')}
+</select>\`;
+
+controls.appendChild(themeLabel);
+controls.appendChild(rateLabel);
+controls.appendChild(yearDiv);
+controls.appendChild(frameDiv);
+
+// Chart container
+const chartContainer = document.createElement("div");
+chartContainer.id = "employment-chart";
+
+function updateChart() {
+  chartContainer.innerHTML = "";
+  chartContainer.appendChild(render());
+}
+
+// Event listeners
+controls.querySelector("#theme-toggle").addEventListener("change", e => {
+  isDark = e.target.checked;
+  updateChart();
+});
+
+controls.querySelector("#rate-toggle").addEventListener("change", e => {
+  showGrowthRate = e.target.checked;
+  updateChart();
+});
+
+controls.querySelector("#year-select").addEventListener("change", e => {
+  startYear = +e.target.value;
+  updateChart();
+});
+
+controls.querySelector("#frame-select").addEventListener("change", e => {
+  frameYears = +e.target.value;
+  updateChart();
+});
+
+// Initial render
+updateChart();
+
+return htl.html\`<div>
+  <h2 style="margin: 0 0 8px 0; font-size: 18px; font-weight: 600;">Employment Performance Chart</h2>
+  <p style="margin: 0 0 12px 0; font-size: 12px; color: #666;">
+    Track employment changes across US sectors • Click legend/dots to highlight • Data: BLS 2000-2020
+  </p>
+  \${controls}
+  \${chartContainer}
+</div>\`;`
+};
+

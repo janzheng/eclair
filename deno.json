@@ -1,0 +1,42 @@
+{
+  "name": "@prague/celine-notebook",
+  "version": "1.0.0",
+  "exports": "./main.ts",
+  "tasks": {
+    "build:html": "cd frontend && deno run -A build-html.ts",
+    "dev": "deno task build:html && PORT=8030 deno run --allow-read --allow-env --allow-net --allow-write --allow-run --watch main.ts",
+    "serve": "deno task build:html && PORT=8030 deno run --allow-read --allow-env --allow-net --allow-write --allow-run main.ts",
+    "build": "deno task build:html",
+    "export": "deno run -A cli/export.ts",
+    "export:examples": "deno run -A cli/export-examples.ts",
+    "export:png": "deno run -A cli/export.ts -i notebooks/examples/science-examples.notebook.json --all -o ./export/png/ -f png",
+    "export:svg": "deno run -A cli/export.ts -i notebooks/examples/science-examples.notebook.json --all -o ./export/svg/ -f svg",
+    "export:pdf": "deno run -A cli/export.ts -i notebooks/examples/science-examples.notebook.json -o ./export/science-examples.pdf -f pdf",
+    "export:pdf:code": "deno run -A cli/export.ts -i notebooks/examples/science-examples.notebook.json -o ./export/science-examples-with-code.pdf -f pdf --show-code",
+    "export:page": "deno run -A cli/export.ts --page notebooks/examples/data-dashboard.page.html --page-name 'Data Dashboard' -o ./export/data-dashboard.pdf",
+    "export:pulsar": "deno run -A cli/export.ts --page notebooks/examples/pulsar-signals.page.html --page-name 'Pulsar Signals' -o ./export/pulsar-signals.pdf"
+  },
+  "imports": {
+    "hono": "https://deno.land/x/hono@v3.11.7/mod.ts",
+    "@std/dotenv": "jsr:@std/dotenv@^0.225.0",
+    "@std/cli": "jsr:@std/cli@^1.0.0",
+    "@std/path": "jsr:@std/path@^1.0.0",
+    "astral": "jsr:@astral/astral@^0.5.4",
+    "satori": "npm:satori@0.10.14",
+    "async-sema": "npm:async-sema@^3.1.1"
+  },
+  "$schema": "https://raw.githubusercontent.com/denoland/deno/348900b8b79f4a434cab4c74b3bc8d4d2fa8ee74/cli/schemas/config-file.v1.json",
+  "compilerOptions": {
+    "noImplicitAny": false,
+    "strict": false,
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "dom.asynciterable",
+      "deno.ns",
+      "deno.unstable"
+    ]
+  },
+  "lock": false,
+  "node_modules_dir": false
+}

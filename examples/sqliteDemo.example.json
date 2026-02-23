@@ -1,0 +1,10 @@
+{
+  "id": "sqliteDemo",
+  "name": "SQLite",
+  "icon": "lucide:database",
+  "description": "Query SQLite in browser",
+  "type": "code",
+  "category": "Libraries",
+  "order": 71,
+  "code": "// SQLite Demo - Chinook Database\n// Query a SQLite database directly in the browser\nconst url = \"https://maxbo.me/celine/static/chinook.db\";\nconst db = await SQLiteClient.open(url);\nconst tracks = db.sql`SELECT * FROM tracks WHERE Milliseconds < 500000 LIMIT 100`;\n\nreturn Plot.plot({\n  width: 700,\n  height: 400,\n  margin: 40,\n  x: { label: \"Track Length (ms)\", nice: true },\n  y: { label: \"Count\" },\n  marks: [\n    Plot.rectY(tracks, Plot.binX({ y: \"count\" }, { x: \"Milliseconds\", tip: true })),\n    Plot.ruleY([0])\n  ]\n});"
+}

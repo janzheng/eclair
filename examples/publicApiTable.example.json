@@ -1,0 +1,10 @@
+{
+  "id": "publicApiTable",
+  "name": "Posts API",
+  "icon": "lucide:file-text",
+  "description": "JSONPlaceholder posts",
+  "type": "code",
+  "category": "Smart Output",
+  "order": 95,
+  "code": "// Fetch Posts from JSONPlaceholder API\n// A free fake REST API for testing - returns 100 posts\n\nconst response = await fetch('https://jsonplaceholder.typicode.com/posts');\nconst posts = await response.json();\n\n// Returns array of objects \u2192 automatically renders as data table!\n// Try: Search for \"qui\", sort by userId, or toggle to JSON view\nreturn posts;"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "stockComparison",
+  "name": "Stocks",
+  "icon": "lucide:line-chart",
+  "description": "Stock price comparison",
+  "type": "code",
+  "category": "Stocks",
+  "order": 50,
+  "code": "// Stock Price Comparison\nconst goog = [];\nconst aapl = [];\nconst startDate = new Date(2023, 0, 1);\n\nfor (let i = 0; i < 365; i++) {\n  const date = new Date(startDate);\n  date.setDate(startDate.getDate() + i);\n\n  goog.push({\n    Date: date,\n    Close: 100 + Math.random() * 50 + i * 0.1\n  });\n\n  aapl.push({\n    Date: date,\n    Close: 150 + Math.random() * 40 + i * 0.15\n  });\n}\n\nreturn Plot.plot({\n  width: 800,\n  height: 400,\n  grid: true,\n  marks: [\n    Plot.ruleY([0]),\n    Plot.lineY(goog, {x: \"Date\", y: \"Close\", stroke: \"red\", tip: true}),\n    Plot.lineY(aapl, {x: \"Date\", y: \"Close\", stroke: \"blue\"})\n  ],\n  color: {\n    legend: true,\n    domain: [\"GOOG\", \"AAPL\"],\n    range: [\"red\", \"blue\"]\n  }\n});"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "texEquation",
+  "name": "TeX Math",
+  "icon": "lucide:superscript",
+  "description": "LaTeX equations",
+  "type": "code",
+  "category": "Library",
+  "order": 50,
+  "code": "// TeX Equations - Mathematical Typesetting\n// Render LaTeX equations using KaTeX\nconst tex = await celine.library.tex();\n\nconst equations = [\n  tex`E = mc^2`,\n  tex`\\\\frac{-b \\\\pm \\\\sqrt{b^2 - 4ac}}{2a}`,\n  tex`\\\\int_{-\\\\infty}^{\\\\infty} e^{-x^2} dx = \\\\sqrt{\\\\pi}`,\n  tex`\\\\sum_{n=1}^{\\\\infty} \\\\frac{1}{n^2} = \\\\frac{\\\\pi^2}{6}`,\n  tex`\\\\nabla \\\\times \\\\vec{E} = -\\\\frac{\\\\partial \\\\vec{B}}{\\\\partial t}`\n];\n\nreturn htl.html`<div style=\"font-family: system-ui, sans-serif;\">\n  <h2 style=\"margin: 0 0 20px 0; font-size: 18px; font-weight: 600;\">Mathematical Equations</h2>\n  <div style=\"display: flex; flex-direction: column; gap: 20px;\">\n    ${equations.map((eq, i) => htl.html`\n      <div style=\"padding: 15px; background: #f8fafc; border-radius: 8px; display: flex; align-items: center; gap: 15px;\">\n        <span style=\"color: #64748b; font-size: 14px; min-width: 30px;\">${i + 1}.</span>\n        ${eq}\n      </div>\n    `)}\n  </div>\n</div>`;"
+}

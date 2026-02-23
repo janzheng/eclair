@@ -1,0 +1,10 @@
+{
+  "id": "jsonViewerInline",
+  "name": "Inline JSON",
+  "icon": "lucide:file-json",
+  "description": "JSON from inline object",
+  "type": "code",
+  "category": "Smart Output",
+  "order": 93,
+  "code": "// JSON Viewer - Inline Object\n// Complex nested objects are displayed with the JSON viewer\n\nconst apiResponse = {\n  status: \"success\",\n  data: {\n    user: {\n      id: 12345,\n      name: \"Jane Developer\",\n      email: \"jane@example.com\",\n      permissions: [\"read\", \"write\", \"admin\"],\n      preferences: {\n        theme: \"dark\",\n        notifications: {\n          email: true,\n          push: false,\n          sms: false\n        },\n        language: \"en-US\"\n      }\n    },\n    session: {\n      token: \"eyJhbGciOiJIUzI1NiIs...\",\n      expiresAt: \"2024-12-31T23:59:59Z\",\n      refreshToken: \"dGhpcyBpcyBhIHJlZnJlc2ggdG9rZW4...\"\n    }\n  },\n  meta: {\n    requestId: \"req_abc123\",\n    timestamp: new Date().toISOString(),\n    version: \"2.0\"\n  }\n};\n\nreturn apiResponse;"
+}

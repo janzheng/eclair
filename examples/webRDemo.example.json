@@ -1,0 +1,10 @@
+{
+  "id": "webRDemo",
+  "name": "R Stats",
+  "icon": "lucide:bar-chart-3",
+  "description": "Run R via WebR",
+  "type": "code",
+  "category": "Libraries",
+  "order": 74,
+  "code": "// WebR Demo - R Statistical Computing in Browser\n// Run R code using WebAssembly\nconst { WebR } = await import('https://webr.r-wasm.org/latest/webr.mjs');\n\nconst webR = new WebR();\nawait webR.init();\n\nconst shelter = await new webR.Shelter();\nconst capture = await shelter.captureR(`\nfit <- lm(mpg ~ am, data=mtcars)\nprint(summary(fit))\n`);\n\nconst output = capture.output.map(d => d.data).join('\\n');\n\nreturn htl.html`<div class=\"p-4 bg-green-50 rounded\">\n  <h3 class=\"font-bold mb-2\">R Linear Regression - mtcars</h3>\n  <pre class=\"text-xs overflow-x-auto\">${output}</pre>\n</div>`;"
+}

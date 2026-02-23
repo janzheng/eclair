@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stock Portfolio - Robinhood Style</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://esm.sh/jsr/@celine/celine@4.1.0/cell.css" />
+  <script>
+    window.celineReady = new Promise(resolve => {
+      window._celineResolve = resolve;
+    });
+  </script>
+  <script type="module">
+    import { CelineModule } from 'https://esm.sh/jsr/@celine/celine@4.1.0';
+    import * as htl from 'https://esm.run/htl@0.3.1';
+    import * as Plot from 'https://esm.run/@observablehq/plot@0.6.16';
+    import * as Inputs from 'https://esm.run/@observablehq/inputs@0.12.0';
+    import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
+    window.htl = htl;
+    window.Plot = Plot;
+    window.Inputs = Inputs;
+    window.d3 = d3;
+    window.celine = CelineModule.usingNewObservableRuntimeAndModule(document);
+    window._celineResolve();
+    window.dispatchEvent(new CustomEvent('celine-ready'));
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #000;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 420px;
+      margin: 0 auto;
+      padding: 0;
+    }
+    .tabs {
+      display: flex;
+      gap: 1.5rem;
+      padding: 1rem 1rem 0.75rem;
+      border-bottom: 1px solid #27272a;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .tab {
+      color: #71717a;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      padding-bottom: 0.5rem;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+    .tab.active {
+      color: #fff;
+      border-bottom-color: #fff;
+    }
+    .tab:hover {
+      color: #a1a1aa;
+    }
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 1rem;
+      color: #fff;
+      font-size: 1.125rem;
+      font-weight: 600;
+    }
+    .section-header svg {
+      width: 1rem;
+      height: 1rem;
+      color: #71717a;
+    }
+    .stock-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .stock-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      align-items: center;
+      padding: 0.875rem 1rem;
+      border-bottom: 1px solid #27272a;
+      gap: 0.75rem;
+    }
+    .stock-info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .stock-ticker {
+      font-size: 0.9375rem;
+      font-weight: 600;
+      color: #fff;
+    }
+    .stock-shares {
+      font-size: 0.75rem;
+      color: #71717a;
+      margin-top: 0.125rem;
+    }
+    .spark-container {
+      width: 80px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .spark-container svg {
+      overflow: visible;
+    }
+    .price-badge {
+      background: transparent;
+      border: 1px solid #f97316;
+      color: #f97316;
+      font-size: 0.875rem;
+      font-weight: 500;
+      padding: 0.375rem 0.75rem;
+      border-radius: 0.25rem;
+      min-width: 70px;
+      text-align: center;
+    }
+    .price-badge.positive {
+      border-color: #22c55e;
+      color: #22c55e;
+    }
+    .price-badge.negative {
+      border-color: #ef4444;
+      color: #ef4444;
+    }
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      padding: 0.75rem 0;
+      background: #000;
+      border-top: 1px solid #27272a;
+    }
+    .nav-icon {
+      color: #71717a;
+      padding: 0.5rem;
+    }
+    .nav-icon.active {
+      color: #fff;
+    }
+    .nav-icon svg {
+      width: 1.5rem;
+      height: 1.5rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Tabs -->
+    <div class="tabs">
+      <div class="tab active">Investing</div>
+      <div class="tab">Retirement</div>
+      <div class="tab">Credit Card</div>
+      <div class="tab">Joint</div>
+      <div class="tab">Strategy</div>
+    </div>
+
+    <!-- Section Header -->
+    <div class="section-header">
+      Stocks & ETFs
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+      </svg>
+    </div>
+
+    <!-- Stock List -->
+    <div class="stock-list" id="stock_list"></div>
+
+    <!-- Bottom Navigation -->
+    <div class="bottom-nav">
+      <div class="nav-icon active">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
+        </svg>
+      </div>
+      <div class="nav-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+        </svg>
+      </div>
+      <div class="nav-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+        </svg>
+      </div>
+      <div class="nav-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+await celineReady;
+
+// Generate realistic stock price history
+function generatePriceHistory(basePrice, volatility, trend, days = 90) {
+  const prices = [];
+  let price = basePrice * (0.7 + Math.random() * 0.3); // Start somewhere in past
+
+  for (let i = 0; i < days; i++) {
+    const change = (Math.random() - 0.5 + trend) * volatility * price;
+    price = Math.max(price + change, price * 0.5);
+    prices.push({ day: i, price: price });
+  }
+
+  // Scale to end at base price
+  const scaleFactor = basePrice / prices[prices.length - 1].price;
+  return prices.map(p => ({ day: p.day, price: p.price * scaleFactor }));
+}
+
+// Stock data with mock holdings
+const stocks = [
+  { ticker: 'HOOD', shares: 5, price: 98.95, volatility: 0.04, trend: 0.002 },
+  { ticker: 'NVDA', shares: 1.04, price: 190.20, volatility: 0.03, trend: -0.001 },
+  { ticker: 'ABNB', shares: 0.637460, price: 129.37, volatility: 0.025, trend: -0.002 },
+  { ticker: 'META', shares: 0.041724, price: 714.60, volatility: 0.02, trend: 0.001 },
+  { ticker: 'NET', shares: 0.135178, price: 176.96, volatility: 0.035, trend: -0.001 },
+  { ticker: 'ZM', shares: 0.242485, price: 91.21, volatility: 0.03, trend: -0.002 },
+  { ticker: 'SOFI', shares: 0.722625, price: 22.78, volatility: 0.05, trend: 0.001 },
+  { ticker: 'BNTX', shares: 0.140522, price: 114.00, volatility: 0.04, trend: -0.001 },
+  { ticker: 'AAPL', shares: 2.5, price: 227.50, volatility: 0.015, trend: 0.001 },
+  { ticker: 'GOOG', shares: 0.75, price: 195.80, volatility: 0.02, trend: 0.0005 },
+  { ticker: 'TSLA', shares: 1.2, price: 412.30, volatility: 0.045, trend: 0.002 },
+  { ticker: 'AMZN', shares: 0.89, price: 235.40, volatility: 0.025, trend: 0.001 }
+];
+
+// Generate price history for each stock
+stocks.forEach(stock => {
+  stock.history = generatePriceHistory(stock.price, stock.volatility, stock.trend);
+  // Determine if stock is up or down based on first vs last price
+  const firstPrice = stock.history[0].price;
+  const lastPrice = stock.history[stock.history.length - 1].price;
+  stock.isUp = lastPrice >= firstPrice;
+});
+
+// Create spark chart for a stock
+function createSparkChart(history, isUp) {
+  const color = isUp ? '#22c55e' : '#f97316';
+
+  return Plot.plot({
+    width: 80,
+    height: 32,
+    axis: null,
+    margin: 0,
+    marginTop: 2,
+    marginBottom: 2,
+    marginLeft: 0,
+    marginRight: 0,
+    style: {
+      background: 'transparent'
+    },
+    marks: [
+      Plot.line(history, {
+        x: 'day',
+        y: 'price',
+        stroke: color,
+        strokeWidth: 1.5
+      })
+    ]
+  });
+}
+
+// Format share count
+function formatShares(shares) {
+  if (shares >= 1) {
+    return shares % 1 === 0 ? `${shares} shares` : `${shares.toFixed(2)} shares`;
+  }
+  return `${shares.toFixed(6)} shares`;
+}
+
+// Format price
+function formatPrice(price) {
+  return `$${price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+// Render stock list
+celine.cell("stock_list_render", async () => {
+  const container = document.getElementById('stock_list');
+  container.innerHTML = '';
+
+  stocks.forEach(stock => {
+    const row = document.createElement('div');
+    row.className = 'stock-row';
+
+    // Stock info
+    const info = document.createElement('div');
+    info.className = 'stock-info';
+    info.innerHTML = `
+      <div class="stock-ticker">${stock.ticker}</div>
+      <div class="stock-shares">${formatShares(stock.shares)}</div>
+    `;
+
+    // Spark chart
+    const sparkContainer = document.createElement('div');
+    sparkContainer.className = 'spark-container';
+    const chart = createSparkChart(stock.history, stock.isUp);
+    sparkContainer.appendChild(chart);
+
+    // Price badge
+    const priceBadge = document.createElement('div');
+    priceBadge.className = `price-badge ${stock.isUp ? 'positive' : 'negative'}`;
+    priceBadge.textContent = formatPrice(stock.price);
+
+    row.appendChild(info);
+    row.appendChild(sparkContainer);
+    row.appendChild(priceBadge);
+    container.appendChild(row);
+  });
+
+  return null;
+});
+  </script>
+
+  <!-- Add padding at bottom for nav -->
+  <div style="height: 80px;"></div>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<div class="p-4">
+  <h2 class="text-2xl mb-4">Gaia Star Catalog</h2>
+
+  <!-- Add stats display -->
+  <div class="grid grid-cols-2 gap-4 mb-4">
+    <div class="bg-blue-100 p-4 rounded">
+      <div class="text-sm">Total Stars</div>
+      <div x-text="$store.templates.outputs['gaia-duckdb'].totalStars?.toLocaleString()" 
+           class="text-2xl font-bold"></div>
+    </div>
+    <div class="bg-green-100 p-4 rounded">
+      <div class="text-sm">Top Regions</div>
+      <template x-for="region in $store.templates.outputs['gaia-duckdb'].topRegions">
+        <div x-text="`RA: ${region.ra_region}°, DEC: ${region.dec_region}° (${region.star_count.toLocaleString()} stars)`">
+        </div>
+      </template>
+    </div>
+  </div>
+
+  <span id="gaia-duckdb" class="hidden"></span>
+
+  <script type="module" class="no_echo_reflect" id="visualization">
+    import * as Plot from 'https://esm.run/@observablehq/plot@0.6.16';
+
+    celine.cell("gaia-duckdb", async () => {
+      const db = await celine.library.DuckDBClient().of();
+
+      await db.sql`
+        CREATE TABLE gaia
+        AS SELECT *
+        FROM read_parquet('https://maxbo.me/celine/static/gaia-sample.parquet')`;
+
+      const bins = await db.sql`
+        SELECT
+        floor(ra / 2) * 2 + 1 AS ra,
+        floor(dec / 2) * 2 + 1 AS dec,
+        count() AS count
+        FROM gaia
+        GROUP BY 1, 2`;
+
+      // Get total count
+      const [total] = await db.sql`SELECT COUNT(*) as count FROM gaia`;
+
+      // Get top 5 densest regions
+      const regions = await db.sql`
+        SELECT 
+          floor(ra / 10) * 10 as ra_region,
+          floor(dec / 10) * 10 as dec_region,
+          COUNT(*) as star_count
+        FROM gaia 
+        GROUP BY 1, 2
+        ORDER BY star_count DESC
+        LIMIT 5`;
+
+      const regionsArray = JSON.parse(JSON.stringify(regions));
+
+      // Update Alpine store directly
+      Alpine.store('templates').outputs['gaia-duckdb'] = {
+        totalStars: total.count,
+        topRegions: regionsArray
+      };
+
+      return Plot.plot({
+        aspectRatio: 1,
+        caption: htl.html`<p>Source: <a href="https://observablehq.com/@cmudig/peeking-into-the-gaia-star-catalog">Peeking into the Gaia Star Catalog</a></p>`,
+        x: { domain: [0, 360] },
+        y: { domain: [-90, 90] },
+        marks: [
+          Plot.frame({ fill: 0 }),
+          Plot.raster(bins, {
+            x: "ra",
+            y: "dec",
+            fill: "count",
+            width: 360 / 2,
+            height: 180 / 2,
+            imageRendering: "pixelated"
+          })
+        ]
+      });
+    });
+  </script>
+</div>

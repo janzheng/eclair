@@ -1,0 +1,748 @@
+    <main class="sidebar-inset">
+      <header class="sidebar-inset-header">
+        <button class="toolbar-btn" @click="sidebarOpen = !sidebarOpen">
+          <span class="iconify" data-icon="lucide:panel-left"></span>
+        </button>
+        <h1 class="font-semibold text-gray-800" x-text="currentNotebook?.name || 'Select a Notebook'"></h1>
+        <div class="flex-1"></div>
+        <!-- Notebook Toolbar -->
+        <template x-if="activeNotebookId != null && isCurrentItemNotebook">
+          <div class="flex items-center gap-2">
+            <!-- View/Edit Mode Toggle -->
+            <button
+              class="toolbar-btn"
+              :class="{ 'bg-blue-100 text-blue-600': viewMode }"
+              @click="viewMode = !viewMode"
+              :title="viewMode ? 'Switch to Edit Mode' : 'Switch to View Mode'"
+            >
+              <span class="iconify" :data-icon="viewMode ? 'lucide:eye' : 'lucide:pencil'"></span>
+            </button>
+
+            <!-- Global Visibility Toggles (hidden in view mode) -->
+            <div class="toggle-group" x-show="!viewMode">
+              <button
+                class="toggle-btn"
+                :class="{ 'active': globalShowDescription }"
+                @click="toggleGlobalVisibility('description')"
+                title="Toggle All Descriptions"
+              >
+                <span class="iconify" data-icon="lucide:file-text"></span>
+              </button>
+              <button
+                class="toggle-btn"
+                :class="{ 'active': globalShowCode }"
+                @click="toggleGlobalVisibility('code')"
+                title="Toggle All Code"
+              >
+                <span class="iconify" data-icon="lucide:code"></span>
+              </button>
+              <button
+                class="toggle-btn"
+                :class="{ 'active': globalShowOutput }"
+                @click="toggleGlobalVisibility('output')"
+                title="Toggle All Output"
+              >
+                <span class="iconify" data-icon="lucide:bar-chart-2"></span>
+              </button>
+            </div>
+
+            <!-- Copy as JSON (hidden in view mode) -->
+            <button
+              x-show="!viewMode"
+              @click="copyNotebookAsJson()"
+              class="toolbar-btn"
+              :title="copiedItemType === 'notebook' ? 'Copied!' : 'Copy as JSON'"
+            >
+              <span x-show="copiedItemType !== 'notebook'" class="iconify" data-icon="lucide:clipboard-copy"></span>
+              <span x-show="copiedItemType === 'notebook'" class="iconify text-green-500" data-icon="lucide:check"></span>
+            </button>
+
+            <!-- Export Dropdown (hidden in view mode) -->
+            <div class="relative" x-data="{ exportOpen: false }" x-show="!viewMode">
+              <button
+                @click="exportOpen = !exportOpen"
+                class="toolbar-btn"
+                title="Export"
+              >
+                <span class="iconify" data-icon="lucide:download"></span>
+              </button>
+              <div
+                x-show="exportOpen"
+                @click.away="exportOpen = false"
+                class="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 py-1.5 min-w-[160px]"
+              >
+                <button
+                  @click="exportNotebook(); exportOpen = false"
+                  class="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 flex items-center gap-2.5 rounded"
+                >
+                  <span class="iconify text-gray-500 text-base" data-icon="lucide:file-json"></span>
+                  Export as JSON
+                </button>
+                <button
+                  @click="exportAsPage(); exportOpen = false"
+                  class="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 flex items-center gap-2.5 rounded"
+                >
+                  <span class="iconify text-gray-500 text-base" data-icon="lucide:file-code"></span>
+                  Export as Page
+                </button>
+              </div>
+            </div>
+
+            <!-- Run All (hidden in view mode) -->
+            <button
+              x-show="!viewMode"
+              @click="runAllCells()"
+              class="flex items-center justify-center gap-1.5 px-3 h-8 text-sm font-medium bg-green-500 text-white rounded-md hover:bg-green-600"
+              title="Run All Cells"
+            >
+              <span class="iconify text-base" data-icon="lucide:play"></span>
+              Run All
+            </button>
+
+            <!-- Settings Button -->
+            <button
+              @click="toggleRightSidebar()"
+              class="toolbar-btn"
+              :class="{ 'bg-orange-100 text-orange-600': rightSidebarOpen }"
+              title="Notebook Settings"
+            >
+              <span class="iconify" data-icon="lucide:settings"></span>
+            </button>
+          </div>
+        </template>
+
+        <!-- Page Toolbar -->
+        <template x-if="activeNotebookId != null && isCurrentItemPage">
+          <div class="flex items-center gap-2">
+            <!-- Toggle Code Visibility in Preview -->
+            <button
+              class="toolbar-btn"
+              :class="{ 'bg-blue-100 text-blue-600': !pagePreviewHideCode }"
+              @click="pagePreviewHideCode = !pagePreviewHideCode"
+              :title="pagePreviewHideCode ? 'Show Code in Preview' : 'Hide Code in Preview'"
+            >
+              <span class="iconify" data-icon="lucide:code"></span>
+            </button>
+
+            <!-- Copy as JSON -->
+            <button
+              @click="copyPageAsJson()"
+              class="toolbar-btn"
+              :title="copiedItemType === 'page' ? 'Copied!' : 'Copy as JSON'"
+            >
+              <span x-show="copiedItemType !== 'page'" class="iconify" data-icon="lucide:clipboard-copy"></span>
+              <span x-show="copiedItemType === 'page'" class="iconify text-green-500" data-icon="lucide:check"></span>
+            </button>
+
+            <!-- Export as HTML -->
+            <button
+              @click="exportPageAsHtml()"
+              class="toolbar-btn"
+              title="Export as HTML"
+            >
+              <span class="iconify" data-icon="lucide:download"></span>
+            </button>
+
+            <!-- Settings Button -->
+            <button
+              @click="toggleRightSidebar()"
+              class="toolbar-btn"
+              :class="{ 'bg-orange-100 text-orange-600': rightSidebarOpen }"
+              title="Page Settings"
+            >
+              <span class="iconify" data-icon="lucide:settings"></span>
+            </button>
+          </div>
+        </template>
+
+        <!-- Document Toolbar -->
+        <template x-if="activeNotebookId != null && isCurrentItemDocument">
+          <div class="flex items-center gap-2">
+            <!-- Save Button -->
+            <button
+              class="toolbar-btn"
+              @click="forceDocumentSave()"
+              :disabled="documentIsSaving || !documentHasUnsavedChanges"
+              :title="documentIsSaving ? 'Saving...' : 'Save (Cmd+S)'"
+            >
+              <span class="iconify" :class="{ 'animate-spin': documentIsSaving }" :data-icon="documentIsSaving ? 'lucide:loader-2' : 'lucide:save'"></span>
+            </button>
+
+            <!-- Undo/Redo -->
+            <button
+              class="toolbar-btn"
+              @click="documentUndo()"
+              title="Undo (Cmd+Z)"
+            >
+              <span class="iconify" data-icon="lucide:undo-2"></span>
+            </button>
+            <button
+              class="toolbar-btn"
+              @click="documentRedo()"
+              title="Redo (Cmd+Shift+Z)"
+            >
+              <span class="iconify" data-icon="lucide:redo-2"></span>
+            </button>
+
+            <div class="h-4 w-px bg-gray-300 mx-1"></div>
+
+            <!-- Status Indicator -->
+            <div class="flex items-center gap-1 text-xs text-gray-500">
+              <div
+                class="w-2 h-2 rounded-full"
+                :class="{
+                  'bg-green-500': !documentIsSaving && !documentIsDetached,
+                  'bg-yellow-500 animate-pulse': documentIsSaving,
+                  'bg-red-500': documentIsDetached
+                }"
+              ></div>
+              <span x-text="documentLastSaveTime || 'Not saved'"></span>
+            </div>
+
+            <div class="flex-1"></div>
+
+            <!-- Settings Button -->
+            <button
+              @click="toggleRightSidebar()"
+              class="toolbar-btn"
+              :class="{ 'bg-orange-100 text-orange-600': rightSidebarOpen }"
+              title="Document Settings"
+            >
+              <span class="iconify" data-icon="lucide:settings"></span>
+            </button>
+          </div>
+        </template>
+      </header>
+
+      <!-- Right Sidebar Overlay (Mobile) -->
+      <div
+        class="notebook-right-sidebar-overlay"
+        :class="{ 'open': rightSidebarOpen }"
+        @click="rightSidebarOpen = false"
+        x-show="rightSidebarOpen"
+        style="display: none;"
+      ></div>
+
+      <!-- Main Content + Right Sidebar Wrapper -->
+      <div class="notebook-main-wrapper">
+        <div class="sidebar-inset-content p-4">
+        <!-- Empty State -->
+        <template x-if="!activeNotebookId">
+          <div class="flex flex-col items-center justify-center h-full text-gray-400">
+            <span class="iconify text-6xl mb-4" data-icon="lucide:notebook"></span>
+            <h2 class="text-xl font-semibold mb-2">Welcome to Celine Notebook</h2>
+            <p class="text-sm mb-4">Create or select a notebook to get started</p>
+            <button
+              @click="createNotebook()"
+              class="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600"
+            >
+              <span class="iconify" data-icon="lucide:plus"></span>
+              Create Notebook
+            </button>
+          </div>
+        </template>
+
+        <!-- Notebook Content (for notebooks only) -->
+        <template x-if="activeNotebookId != null && isCurrentItemNotebook && _cellsReady">
+          <div class="max-w-4xl mx-auto" :class="{ 'view-mode': viewMode }">
+            <!-- Cells -->
+            <div id="cells-container" @dragover="onContainerDragOver($event)" @dragleave="onContainerDragLeave($event)" @drop="onCellDrop($event)">
+              <template x-for="(cell, index) in _displayCells" :key="cell.id">
+                <div class="cell-draggable-row">
+                  <!-- Drop zone BEFORE this item -->
+                  <div
+                    class="cell-drop-zone"
+                    :class="{ 'is-active': draggingCellId !== null, 'is-target': dropTargetIndex === index }"
+                  >
+                    <div class="cell-drop-indicator" x-show="dropTargetIndex === index"></div>
+                  </div>
+
+                  <!-- The actual cell -->
+                  <div
+                    class="cell group"
+                    :class="{ 'running': cell.status === 'running', 'error': cell.status === 'error', 'collapsed': cell.collapsed, 'is-dragging': draggingCellId === cell.id }"
+                    :data-cell-id="cell.id"
+                    :data-visibility="cell.visibility || 'visible'"
+                  >
+                  <!-- Cell Toolbar -->
+                  <div class="cell-toolbar">
+                    <!-- Drag Handle - only this element initiates drag -->
+                    <div
+                      class="cell-toolbar-drag-handle"
+                      title="Drag to reorder"
+                      draggable="true"
+                      @dragstart="onCellDragStart($event, cell.id)"
+                      @dragend="onCellDragEnd()"
+                    >
+                      <span class="iconify" data-icon="lucide:grip-vertical"></span>
+                    </div>
+
+                    <!-- Collapse/Expand Chevron -->
+                    <button
+                      class="toolbar-btn"
+                      @click="cell.collapsed = !cell.collapsed"
+                      title="Collapse/Expand"
+                    >
+                      <span class="iconify cell-chevron" data-icon="lucide:chevron-down"></span>
+                    </button>
+
+                    <span
+                      class="cell-type-badge cursor-pointer"
+                      :class="cell.type"
+                      @click="toggleCellType(cell.id)"
+                      x-text="cell.type"
+                    ></span>
+
+                    <!-- Cell Name (or ID as fallback) -->
+                    <span
+                      class="text-xs text-gray-400 font-mono ml-1"
+                      x-text="cell.name || cell.id"
+                    ></span>
+
+                    <div class="flex-1"></div>
+
+                    <!-- Visibility Toggle Group (right side, before play button) -->
+                    <div class="toggle-group mr-2" x-show="cell.type === 'code' || cell.type === 'python'">
+                      <button
+                        class="toggle-btn"
+                        :class="{ 'active': cell.showDescription !== false }"
+                        @click="toggleCellVisibility(cell.id, 'description')"
+                        title="Toggle Description"
+                      >
+                        <span class="iconify" data-icon="lucide:file-text"></span>
+                      </button>
+                      <button
+                        class="toggle-btn"
+                        :class="{ 'active': cell.showCode !== false }"
+                        @click="toggleCellVisibility(cell.id, 'code')"
+                        title="Toggle Code"
+                      >
+                        <span class="iconify" data-icon="lucide:code"></span>
+                      </button>
+                      <button
+                        class="toggle-btn"
+                        :class="{ 'active': cell.showOutput !== false }"
+                        @click="toggleCellVisibility(cell.id, 'output')"
+                        title="Toggle Output"
+                      >
+                        <span class="iconify" data-icon="lucide:bar-chart-2"></span>
+                      </button>
+                    </div>
+
+                    <!-- Cell Visibility State Toggle (cycles: visible → hidden → deactivated) -->
+                    <button
+                      class="toolbar-btn mr-2"
+                      :class="{ 'text-yellow-500': cell.visibility === 'hidden', 'text-gray-400': cell.visibility === 'deactivated' }"
+                      @click="cycleCellVisibility(cell.id)"
+                      :title="!cell.visibility || cell.visibility === 'visible' ? 'Visible (click to hide from preview)' : cell.visibility === 'hidden' ? 'Hidden from preview (click to deactivate)' : 'Deactivated (click to make visible)'"
+                      x-show="cell.type === 'code' || cell.type === 'python'"
+                    >
+                      <span class="iconify" :data-icon="!cell.visibility || cell.visibility === 'visible' ? 'lucide:eye' : cell.visibility === 'hidden' ? 'lucide:eye-off' : 'lucide:circle-slash'"></span>
+                    </button>
+
+                    <button
+                      class="toolbar-btn"
+                      @click="runCell(cell.id)"
+                      title="Run Cell"
+                      x-show="cell.type === 'code' || cell.type === 'python'"
+                    >
+                      <span class="iconify" :class="{ 'animate-spin': cell.status === 'running' }" :data-icon="cell.status === 'running' ? 'lucide:loader-2' : 'lucide:play'"></span>
+                    </button>
+                    <button
+                      class="toolbar-btn"
+                      :class="{ 'opacity-30 cursor-not-allowed': index === 0 }"
+                      @click="index > 0 && moveCellUp(index)"
+                      title="Move Up"
+                      :disabled="index === 0"
+                    >
+                      <span class="iconify" data-icon="lucide:chevron-up"></span>
+                    </button>
+                    <button
+                      class="toolbar-btn"
+                      :class="{ 'opacity-30 cursor-not-allowed': index === _displayCells.length - 1 }"
+                      @click="index < _displayCells.length - 1 && moveCellDown(index)"
+                      title="Move Down"
+                      :disabled="index === _displayCells.length - 1"
+                    >
+                      <span class="iconify" data-icon="lucide:chevron-down"></span>
+                    </button>
+                    <div class="toolbar-divider"></div>
+                    <button
+                      class="toolbar-btn"
+                      :class="{ 'text-green-500': copiedCellId === cell.id || pastedCellId === cell.id }"
+                      @click="copyCell(cell.id)"
+                      :title="copiedCellId === cell.id ? 'Copied!' : (pastedCellId === cell.id ? 'Pasted!' : 'Copy Block')"
+                    >
+                      <span class="iconify" :data-icon="copiedCellId === cell.id || pastedCellId === cell.id ? 'lucide:check' : 'lucide:copy'"></span>
+                    </button>
+                    <button
+                      class="toolbar-btn"
+                      @click="duplicateCell(cell.id)"
+                      title="Duplicate Block"
+                    >
+                      <span class="iconify" data-icon="lucide:copy-plus"></span>
+                    </button>
+                    <button
+                      class="toolbar-btn"
+                      :class="{ 'text-green-500': exportingCellId === cell.id }"
+                      @click="exportCellAsImage(cell.id)"
+                      :title="exportingCellId === cell.id ? 'Exporting...' : 'Export as Image'"
+                      x-show="cell.type === 'code'"
+                    >
+                      <span class="iconify" :data-icon="exportingCellId === cell.id ? 'lucide:loader-2' : 'lucide:image-down'"></span>
+                    </button>
+                    <div class="toolbar-divider"></div>
+                    <button
+                      class="toolbar-btn text-red-500"
+                      @click="deleteCell(cell.id)"
+                      title="Delete Cell"
+                    >
+                      <span class="iconify" data-icon="lucide:trash-2"></span>
+                    </button>
+                  </div>
+
+                  <!-- Cell Content (collapsible) -->
+                  <div class="cell-content">
+                    <!-- Code Cell (browser-side) -->
+                    <template x-if="cell && cell.type === 'code'">
+                      <div>
+                        <!-- Description Section -->
+                        <div class="cell-description" :class="{ 'hidden': cell.showDescription === false }">
+                          <template x-if="cell && editingDescriptionId === cell.id">
+                            <textarea
+                              class="description-editor"
+                              @blur="onDescriptionBlur(cell.id, $el.value)"
+                              @keydown.escape="editingDescriptionId = null"
+                              x-text="cell.description"
+                              placeholder="Add description (markdown supported)..."
+                              x-init="$nextTick(() => $el.focus())"
+                            ></textarea>
+                          </template>
+                          <template x-if="cell && editingDescriptionId !== cell.id && cell.description">
+                            <div
+                              @dblclick="editingDescriptionId = cell.id"
+                              class="description-display markdown-output"
+                              x-html="renderMarkdown(cell.description)"
+                            ></div>
+                          </template>
+                          <template x-if="cell && editingDescriptionId !== cell.id && !cell.description">
+                            <button
+                              @click="editingDescriptionId = cell.id"
+                              class="add-description-btn"
+                            >+ Add description</button>
+                          </template>
+                        </div>
+                        <div
+                          class="monaco-cell-container"
+                          :class="{ 'hidden': cell.showCode === false }"
+                          :id="'monaco-cell-' + cell.id"
+                          x-init="$nextTick(() => initMonacoEditor(cell.id, 'code'))"
+                        ></div>
+                        <div
+                          class="cell-output"
+                          :class="{ 'hidden': cell.showOutput === false }"
+                          :id="'output-' + cell.id"
+                        ></div>
+                        <template x-if="cell && cell.error">
+                          <div class="cell-error" x-text="cell.error"></div>
+                        </template>
+                      </div>
+                    </template>
+
+
+                    <!-- Python Cell -->
+                    <template x-if="cell && cell.type === 'python'">
+                      <div>
+                        <!-- Description Section -->
+                        <div class="cell-description" :class="{ 'hidden': cell.showDescription === false }">
+                          <template x-if="cell && editingDescriptionId === cell.id">
+                            <textarea
+                              class="description-editor"
+                              @blur="onDescriptionBlur(cell.id, $el.value)"
+                              @paste="onCellPaste($event, cell.id)"
+                              @keydown.escape="editingDescriptionId = null"
+                              x-text="cell.description"
+                              placeholder="Add description (markdown supported)..."
+                              x-init="$nextTick(() => $el.focus())"
+                            ></textarea>
+                          </template>
+                          <template x-if="cell && editingDescriptionId !== cell.id && cell.description">
+                            <div
+                              @dblclick="editingDescriptionId = cell.id"
+                              class="description-display markdown-output"
+                              x-html="renderMarkdown(cell.description)"
+                            ></div>
+                          </template>
+                          <template x-if="cell && editingDescriptionId !== cell.id && !cell.description">
+                            <button
+                              @click="editingDescriptionId = cell.id"
+                              class="add-description-btn"
+                            >+ Add description</button>
+                          </template>
+                        </div>
+                        <div
+                          class="monaco-cell-container"
+                          :class="{ 'hidden': cell.showCode === false }"
+                          :id="'monaco-cell-' + cell.id"
+                          x-init="$nextTick(() => initMonacoEditor(cell.id, 'python'))"
+                        ></div>
+                        <div
+                          class="cell-output"
+                          :class="{ 'hidden': cell.showOutput === false }"
+                          :id="'output-' + cell.id"
+                        ></div>
+                        <template x-if="cell && cell.error">
+                          <div class="cell-error" x-text="cell.error"></div>
+                        </template>
+                      </div>
+                    </template>
+
+                    <!-- Markdown Cell -->
+                    <template x-if="cell && cell.type === 'markdown'">
+                      <div>
+                        <template x-if="cell && editingCellId === cell.id && !viewMode">
+                          <div
+                            class="monaco-cell-container"
+                            :id="'monaco-cell-' + cell.id"
+                            x-init="$nextTick(() => initMonacoEditor(cell.id, 'markdown'))"
+                          ></div>
+                        </template>
+                        <template x-if="cell && (editingCellId !== cell.id || viewMode)">
+                          <div
+                            class="markdown-output"
+                            :class="{ 'cursor-text': !viewMode }"
+                            @dblclick="!viewMode && (editingCellId = cell.id)"
+                            x-html="renderMarkdown(cell.content)"
+                          ></div>
+                        </template>
+                      </div>
+                    </template>
+                  </div>
+
+                </div>
+              </template>
+
+              <!-- Drop zone AFTER last item (outside the loop) -->
+              <div
+                class="cell-drop-zone"
+                :class="{ 'is-target': dropTargetIndex === _displayCells.length }"
+              >
+                <div class="cell-drop-indicator" x-show="dropTargetIndex === _displayCells.length"></div>
+              </div>
+            </div>
+
+            <!-- Add Cell Button (hidden in view mode) -->
+            <div class="add-cell-buttons flex justify-center gap-2 py-4">
+              <button
+                @click="addCell('code')"
+                class="flex items-center gap-1 px-3 py-1.5 text-sm border border-dashed border-gray-300 rounded-md hover:border-blue-400 hover:text-blue-600"
+                title="Browser-side JS with Plot, htl, Inputs"
+              >
+                <span class="iconify" data-icon="lucide:plus"></span>
+                Code
+              </button>
+              <button
+                @click="addCell('python')"
+                class="flex items-center gap-1 px-3 py-1.5 text-sm border border-dashed border-gray-300 rounded-md hover:border-violet-400 hover:text-violet-600"
+                title="Python via UV - numpy, pandas, scipy"
+              >
+                <span class="iconify" data-icon="lucide:plus"></span>
+                Python
+              </button>
+              <button
+                @click="addCell('markdown')"
+                class="flex items-center gap-1 px-3 py-1.5 text-sm border border-dashed border-gray-300 rounded-md hover:border-green-400 hover:text-green-600"
+              >
+                <span class="iconify" data-icon="lucide:plus"></span>
+                Markdown
+              </button>
+              <button
+                x-show="clipboardCell"
+                @click="pasteCell()"
+                class="flex items-center gap-1 px-3 py-1.5 text-sm border border-dashed border-gray-300 rounded-md hover:border-amber-400 hover:text-amber-600"
+                title="Paste copied block"
+              >
+                <span class="iconify" data-icon="lucide:clipboard-paste"></span>
+                Paste Block
+              </button>
+            </div>
+          </div>
+        </template>
+
+        <!-- Page Content (for pages only) -->
+        <template x-if="activeNotebookId != null && isCurrentItemPage">
+          <div class="max-w-4xl mx-auto">
+            <!-- Page Editor Toolbar -->
+            <div class="flex items-center gap-2 mb-4 pb-3">
+              <div class="inline-flex border border-gray-200 rounded-md overflow-hidden">
+                <button
+                  class="flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition-colors"
+                  :class="!pagePreviewMode ? 'bg-blue-100 text-blue-700' : 'bg-white text-gray-500 hover:bg-gray-50'"
+                  @click="document.querySelectorAll('style[data-page-preview]').forEach(s => s.remove()); pagePreviewMode = false"
+                  title="Edit HTML"
+                >
+                  <span class="iconify" data-icon="lucide:code"></span>
+                  Edit
+                </button>
+                <button
+                  class="flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-l border-gray-200 transition-colors"
+                  :class="pagePreviewMode ? 'bg-blue-100 text-blue-700' : 'bg-white text-gray-500 hover:bg-gray-50'"
+                  @click="disposePageMonacoEditor(); pagePreviewMode = true"
+                  title="Preview Page"
+                >
+                  <span class="iconify" data-icon="lucide:eye"></span>
+                  Preview
+                </button>
+              </div>
+              <!-- Run Missing Sources Button -->
+              <template x-if="getMissingVariables().length > 0">
+                <button
+                  class="flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-amber-100 text-amber-700 border border-amber-300 rounded-md hover:bg-amber-200 transition-colors"
+                  @click="runMissingVariableSources()"
+                  :title="'Run ' + getMissingVariables().length + ' source notebook(s) to load variables'"
+                >
+                  <span class="iconify" data-icon="lucide:play-circle"></span>
+                  <span x-text="'Load ' + getMissingVariables().length + ' var' + (getMissingVariables().length > 1 ? 's' : '')"></span>
+                </button>
+              </template>
+              <div class="flex-1"></div>
+              <span class="text-sm text-gray-400">
+                Celine Page - Edit HTML directly with reactive code blocks
+              </span>
+            </div>
+
+            <!-- Edit Mode (Monaco Editor) -->
+            <template x-if="!pagePreviewMode">
+              <div class="page-editor">
+                <div
+                  id="monaco-page-editor"
+                  class="w-full h-[calc(100vh-200px)] border border-gray-200 rounded-lg overflow-hidden"
+                  x-init="$nextTick(() => initPageMonacoEditor())"
+                ></div>
+              </div>
+            </template>
+
+            <!-- Preview Mode -->
+            <template x-if="pagePreviewMode">
+              <div
+                class="page-preview my-6"
+                :class="{ 'hide-code': pagePreviewHideCode }"
+                x-effect="if (pagePreviewMode) { pageContent; activeNotebookId; $nextTick(() => renderPagePreview($el)); }"
+              ></div>
+            </template>
+          </div>
+        </template>
+
+        <!-- Document Content (for documents only) -->
+        <template x-if="activeNotebookId != null && isCurrentItemDocument">
+          <div class="document-editor-layout flex h-full">
+            <!-- Main Editor Area -->
+            <div class="flex-1 flex flex-col min-w-0">
+              <!-- Document Editor Toolbar -->
+              <div class="flex items-center gap-2 mb-4 pb-3 border-b border-gray-200">
+                <div class="inline-flex border border-gray-200 rounded-md overflow-hidden">
+                  <button
+                    class="flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition-colors"
+                    :class="!documentPreviewMode ? 'bg-blue-100 text-blue-700' : 'bg-white text-gray-500 hover:bg-gray-50'"
+                    @click="documentPreviewMode = false; $nextTick(() => initDocumentMonacoEditor())"
+                    title="Edit Markdown"
+                  >
+                    <span class="iconify" data-icon="lucide:code"></span>
+                    Edit
+                  </button>
+                  <button
+                    class="flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-l border-gray-200 transition-colors"
+                    :class="documentPreviewMode ? 'bg-blue-100 text-blue-700' : 'bg-white text-gray-500 hover:bg-gray-50'"
+                    @click="disposeDocumentMonacoEditor(); documentPreviewMode = true"
+                    title="Preview"
+                  >
+                    <span class="iconify" data-icon="lucide:eye"></span>
+                    Preview
+                  </button>
+                </div>
+                <div class="flex-1"></div>
+                <span class="text-sm text-gray-400">
+                  Markdown Document - Auto-saves with version history
+                </span>
+              </div>
+
+              <!-- Edit Mode (Monaco Editor) -->
+              <template x-if="!documentPreviewMode">
+                <div class="document-editor flex-1">
+                  <div
+                    id="monaco-document-editor"
+                    class="w-full h-[calc(100vh-220px)] border border-gray-200 rounded-lg overflow-hidden"
+                    x-init="$nextTick(() => initDocumentMonacoEditor())"
+                  ></div>
+                </div>
+              </template>
+
+              <!-- Preview Mode -->
+              <template x-if="documentPreviewMode">
+                <div
+                  class="document-preview markdown-output prose prose-gray max-w-none p-6 bg-white rounded-lg border border-gray-200"
+                  x-html="renderMarkdown(documentContent)"
+                ></div>
+              </template>
+            </div>
+
+            <!-- Version History Sidebar (optional - can be toggled) -->
+            <template x-if="documentHistoryExpanded">
+              <aside class="document-version-sidebar w-60 border-l border-gray-200 ml-4 pl-4 flex flex-col">
+                <!-- History Header -->
+                <div class="flex items-center justify-between mb-3">
+                  <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">History</h3>
+                  <button
+                    class="toolbar-btn p-1"
+                    @click="documentHistoryExpanded = false"
+                    title="Hide History"
+                  >
+                    <span class="iconify" data-icon="lucide:panel-right-close"></span>
+                  </button>
+                </div>
+
+                <!-- History List -->
+                <div class="flex-1 overflow-y-auto">
+                  <template x-if="documentHistory.length === 0">
+                    <div class="text-center py-8 text-gray-400">
+                      <span class="iconify text-2xl mb-2" data-icon="lucide:history"></span>
+                      <p class="text-sm">No checkpoints yet</p>
+                      <p class="text-xs mt-1">Changes save automatically</p>
+                    </div>
+                  </template>
+                  <template x-for="(commit, index) in documentHistory" :key="commit.id">
+                    <div
+                      class="p-2 rounded cursor-pointer text-sm transition-colors"
+                      :class="{
+                        'bg-blue-100 text-blue-700': documentCheckedOutCommitId === commit.id,
+                        'bg-green-50 border-l-2 border-green-500': index === 0 && !documentIsDetached,
+                        'hover:bg-gray-100': documentCheckedOutCommitId !== commit.id
+                      }"
+                      @click="checkoutDocumentCommit(commit.id)"
+                    >
+                      <div class="flex items-center gap-2">
+                        <div
+                          class="w-2 h-2 rounded-full"
+                          :class="index === 0 && !documentIsDetached ? 'bg-green-500' : 'bg-gray-400'"
+                        ></div>
+                        <span x-text="formatCheckpointTime(commit.createdAt)"></span>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </aside>
+            </template>
+
+            <!-- History Toggle Button (when sidebar is hidden) -->
+            <template x-if="!documentHistoryExpanded">
+              <button
+                class="fixed right-4 bottom-4 bg-white border border-gray-200 rounded-full p-3 shadow-lg hover:bg-gray-50"
+                @click="documentHistoryExpanded = true"
+                title="Show History"
+              >
+                <span class="iconify" data-icon="lucide:history"></span>
+              </button>
+            </template>
+          </div>
+        </template>
+      </div>

@@ -1,0 +1,10 @@
+{
+  "id": "mermaidDiagram",
+  "name": "Mermaid",
+  "icon": "lucide:git-branch",
+  "description": "Flowchart diagrams",
+  "type": "code",
+  "category": "Libraries",
+  "order": 76,
+  "code": "// Mermaid Diagram - Flowcharts and More\n// Create diagrams from text definitions\nconst mermaid = await celine.library.mermaid();\n\nreturn mermaid`\ngraph TD;\n  A[Start] --> B{Is it working?};\n  B -->|Yes| C[Great!];\n  B -->|No| D[Debug];\n  D --> B;\n  C --> E[Ship it!];\n`;"
+}

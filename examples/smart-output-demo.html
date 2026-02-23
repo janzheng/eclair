@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Output Demo - Celine Notebook</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      max-width: 800px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      color: #1f2937;
+    }
+    h1 { font-size: 2rem; font-weight: 600; margin-bottom: 1.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 600; margin: 2rem 0 1rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.5rem; }
+    h3 { font-size: 1.25rem; font-weight: 500; margin: 1.5rem 0 0.75rem; }
+    pre {
+      background: #1f2937;
+      color: #e5e7eb;
+      padding: 1rem;
+      border-radius: 0.5rem;
+      overflow-x: auto;
+      font-size: 0.875rem;
+    }
+    code {
+      background: #f3f4f6;
+      padding: 0.2em 0.4em;
+      border-radius: 0.25rem;
+      font-size: 0.9em;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+    }
+    .feature-card {
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 0.5rem;
+      padding: 1.5rem;
+      margin: 1rem 0;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.5rem;
+      background: #dbeafe;
+      color: #1d4ed8;
+      font-size: 0.75rem;
+      font-weight: 500;
+      border-radius: 0.25rem;
+      margin-right: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Smart Output Demo</h1>
+
+  <p>
+    The Celine Notebook automatically detects the type of data returned by your cells
+    and renders it with the most appropriate visualization.
+  </p>
+
+  <h2>Data Table View</h2>
+
+  <div class="feature-card">
+    <h3>When does it activate?</h3>
+    <p>When your cell returns an <strong>array of objects</strong>, the notebook automatically
+    renders it as an interactive data table.</p>
+
+    <div style="margin-top: 1rem;">
+      <span class="badge">Search</span>
+      <span class="badge">Sort</span>
+      <span class="badge">Paginate</span>
+      <span class="badge">Toggle to JSON</span>
+    </div>
+  </div>
+
+  <h3>Example 1: Fetch data from API</h3>
+  <pre><code>// Fetch sample user data
+const response = await fetch('/data/sample-users.json');
+const users = await response.json();
+
+// Return array of objects → renders as data table
+return users;</code></pre>
+
+  <h3>Example 2: Inline data</h3>
+  <pre><code>// Create an array of objects inline
+const products = [
+  { id: 1, name: "Laptop", price: 1299.99, stock: 45 },
+  { id: 2, name: "Mouse", price: 29.99, stock: 150 },
+  { id: 3, name: "Keyboard", price: 149.99, stock: 89 }
+];
+
+return products;</code></pre>
+
+  <h3>Features</h3>
+  <ul style="margin-left: 1.5rem; list-style: disc;">
+    <li><strong>Search:</strong> Type in the search box to filter across all columns</li>
+    <li><strong>Sort:</strong> Click any column header to sort ascending/descending</li>
+    <li><strong>Pagination:</strong> Navigate through large datasets (25 rows per page)</li>
+    <li><strong>Toggle View:</strong> Switch between table and raw JSON view</li>
+  </ul>
+
+  <h2>JSON Viewer</h2>
+
+  <div class="feature-card">
+    <h3>When does it activate?</h3>
+    <p>When your cell returns a <strong>plain object</strong> (not an array of objects),
+    it renders as a formatted JSON viewer with syntax highlighting.</p>
+
+    <div style="margin-top: 1rem;">
+      <span class="badge">Syntax Highlight</span>
+      <span class="badge">Copy Button</span>
+      <span class="badge">Formatted</span>
+    </div>
+  </div>
+
+  <h3>Example 1: Fetch JSON config</h3>
+  <pre><code>// Fetch configuration data
+const response = await fetch('/data/sample-config.json');
+const config = await response.json();
+
+// Return object → renders as JSON viewer
+return config;</code></pre>
+
+  <h3>Example 2: API response object</h3>
+  <pre><code>// Return a complex nested object
+return {
+  status: "success",
+  data: {
+    user: {
+      id: 12345,
+      name: "Jane Developer",
+      permissions: ["read", "write", "admin"]
+    }
+  },
+  meta: {
+    timestamp: new Date().toISOString()
+  }
+};</code></pre>
+
+  <h2>Output Type Detection</h2>
+
+  <table style="width: 100%; border-collapse: collapse; margin: 1rem 0;">
+    <thead>
+      <tr style="background: #f3f4f6;">
+        <th style="padding: 0.75rem; text-align: left; border-bottom: 1px solid #e5e7eb;">Data Type</th>
+        <th style="padding: 0.75rem; text-align: left; border-bottom: 1px solid #e5e7eb;">Rendered As</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td style="padding: 0.75rem; border-bottom: 1px solid #e5e7eb;"><code>Array&lt;Object&gt;</code></td>
+        <td style="padding: 0.75rem; border-bottom: 1px solid #e5e7eb;">Data Table (with search, sort, pagination)</td>
+      </tr>
+      <tr>
+        <td style="padding: 0.75rem; border-bottom: 1px solid #e5e7eb;"><code>Object</code></td>
+        <td style="padding: 0.75rem; border-bottom: 1px solid #e5e7eb;">JSON Viewer (with syntax highlighting)</td>
+      </tr>
+      <tr>
+        <td style="padding: 0.75rem; border-bottom: 1px solid #e5e7eb;"><code>DOM Node</code> (Plot, htl)</td>
+        <td style="padding: 0.75rem; border-bottom: 1px solid #e5e7eb;">Direct render (existing behavior)</td>
+      </tr>
+      <tr>
+        <td style="padding: 0.75rem; border-bottom: 1px solid #e5e7eb;">Primitives (string, number)</td>
+        <td style="padding: 0.75rem; border-bottom: 1px solid #e5e7eb;">JSON stringify (existing behavior)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Try It Out</h2>
+  <p>
+    In the notebook, look for the <strong>Smart Output</strong> section in the Examples sidebar:
+  </p>
+  <ul style="margin-left: 1.5rem; list-style: disc;">
+    <li><strong>Data Table</strong> - Interactive table from fetched data</li>
+    <li><strong>Inline Table</strong> - Table from inline array</li>
+    <li><strong>JSON Viewer</strong> - Formatted JSON from fetched data</li>
+    <li><strong>Inline JSON</strong> - JSON from inline object</li>
+  </ul>
+
+</body>
+</html>

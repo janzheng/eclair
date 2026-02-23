@@ -1,0 +1,29 @@
+{
+  "name": "📊 Data Visualization Basics",
+  "order": 0,
+  "autoRun": true,
+  "cells": [
+    {
+      "id": "cell-viz-1",
+      "type": "markdown",
+      "content": "# Data Visualization Basics\n\nThis notebook demonstrates common chart types with Observable Plot.",
+      "order": 0
+    },
+    {
+      "id": "cell-viz-2",
+      "type": "code",
+      "content": "// Line Chart Example\nconst data = [\n  { month: \"Jan\", value: 100 },\n  { month: \"Feb\", value: 120 },\n  { month: \"Mar\", value: 115 },\n  { month: \"Apr\", value: 140 },\n  { month: \"May\", value: 160 },\n  { month: \"Jun\", value: 155 },\n  { month: \"Jul\", value: 180 },\n  { month: \"Aug\", value: 175 },\n  { month: \"Sep\", value: 190 },\n  { month: \"Oct\", value: 210 },\n  { month: \"Nov\", value: 205 },\n  { month: \"Dec\", value: 230 }\n];\n\nreturn Plot.plot({\n  width: 600,\n  height: 400,\n  margin: 40,\n  x: { label: \"Month\", domain: data.map(d => d.month) },\n  y: { label: \"Value\", grid: true },\n  marks: [\n    Plot.lineY(data, { x: \"month\", y: \"value\", stroke: \"steelblue\", strokeWidth: 2 }),\n    Plot.dot(data, { x: \"month\", y: \"value\", fill: \"steelblue\", r: 4 }),\n    Plot.text(data, { x: \"month\", y: \"value\", text: d => d.value, dy: -12, fontSize: 10 })\n  ]\n});",
+      "description": "## Line Charts\n\nTime series data with smooth interpolation and axis labels.",
+      "showDescription": true,
+      "order": 1
+    },
+    {
+      "id": "cell-viz-3",
+      "type": "code",
+      "content": "// Seattle Weather Heatmap\nconst months = [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", \"Nov\", \"Dec\"];\nconst data = [];\nconst avgTemps = [42, 45, 49, 53, 59, 64, 69, 70, 64, 55, 46, 41];\n\nfor (let m = 0; m < 12; m++) {\n  for (let d = 1; d <= 28; d++) {\n    data.push({\n      month: months[m],\n      day: d,\n      temp: avgTemps[m] + (Math.random() - 0.5) * 15\n    });\n  }\n}\n\nreturn Plot.plot({\n  width: 700,\n  height: 300,\n  margin: 40,\n  x: { label: \"Day of Month\", domain: Array.from({length: 28}, (_, i) => i + 1) },\n  y: { label: null, domain: months },\n  color: { scheme: \"YlOrRd\", legend: true, label: \"Temperature\" },\n  marks: [\n    Plot.cell(data, { x: \"day\", y: \"month\", fill: \"temp\", inset: 0.5 })\n  ]\n});",
+      "description": "## Heatmaps\n\nHeatmaps are great for showing patterns across two dimensions.",
+      "showDescription": true,
+      "order": 2
+    }
+  ]
+}

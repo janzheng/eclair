@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CP 1919 Pulsar Signal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://esm.sh/jsr/@celine/celine@4.1.0/cell.css" />
+  <script>
+    window.celineReady = new Promise(resolve => {
+      window._celineResolve = resolve;
+    });
+  </script>
+  <script type="module">
+    import { CelineModule } from 'https://esm.sh/jsr/@celine/celine@4.1.0';
+    import * as htl from 'https://esm.run/htl@0.3.1';
+    import * as Plot from 'https://esm.run/@observablehq/plot@0.6.16';
+    import * as Inputs from 'https://esm.run/@observablehq/inputs@0.12.0';
+    import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
+    window.htl = htl;
+    window.Plot = Plot;
+    window.Inputs = Inputs;
+    window.d3 = d3;
+    window.celine = CelineModule.usingNewObservableRuntimeAndModule(document);
+    window._celineResolve();
+    window.dispatchEvent(new CustomEvent('celine-ready'));
+  </script>
+  <style>
+    body {
+      max-width: 65ch;
+      margin: 3rem auto;
+      padding: 0 1rem;
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      color: #1f2937;
+    }
+    h1, h2, h3 { color: #111827; font-weight: 600; line-height: 1.25; }
+    h1 { font-size: 2rem; margin-bottom: 1rem; }
+    h2 { font-size: 1.5rem; margin-top: 2rem; margin-bottom: 1rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.25rem; margin-top: 1.5rem; margin-bottom: 0.75rem; }
+    p { margin: 1em 0; }
+    ul { margin: 1em 0; padding-left: 1.5em; }
+    li { margin: 0.5em 0; }
+    code { background: #f3f4f6; padding: 0.2em 0.4em; border-radius: 0.25rem; font-size: 0.875em; }
+    a { color: #2563eb; text-decoration: underline; }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    .tip {
+      background: #f0f9ff;
+      border-left: 4px solid #0ea5e9;
+      padding: 1rem;
+      margin: 1.5rem 0;
+      border-radius: 0 0.5rem 0.5rem 0;
+    }
+    .tip strong { color: #0369a1; }
+    .joy-division {
+      background: #18181b;
+      border-radius: 0.5rem;
+      padding: 1.5rem;
+      margin: 1.5rem 0;
+    }
+    .joy-division h3 { color: #fafafa; margin-top: 0; }
+    .joy-division p { color: #a1a1aa; font-size: 0.875rem; }
+    .joy-division em { color: #d4d4d8; }
+  </style>
+</head>
+<body>
+  <h1>CP 1919 Pulsar Signal</h1>
+
+  <p>
+    The <strong>CP 1919 pulsar</strong> was the first pulsar ever discovered, found by
+    <a href="https://en.wikipedia.org/wiki/Jocelyn_Bell_Burnell">Jocelyn Bell Burnell</a> in 1967.
+    Pulsars are rapidly rotating neutron stars that emit beams of electromagnetic radiation — like cosmic lighthouses.
+  </p>
+
+  <div class="tip">
+    <strong>What is a pulsar?</strong> When a massive star explodes as a supernova, its core can collapse into
+    an incredibly dense neutron star. If the star spins and has a magnetic field, it emits radio beams that
+    sweep across space like a lighthouse beam.
+  </div>
+
+  <h2>The Signal</h2>
+
+  <p>
+    CP 1919 rotates once every <strong>1.337 seconds</strong>. Each rotation produces a distinctive radio pulse.
+    The visualization below shows 80 consecutive rotation periods stacked vertically — this is real data from radio telescopes.
+  </p>
+
+  <script type="module" class="echo" contenteditable>
+await celineReady;
+celine.cell("pulsar_chart", async () => {
+  // Load pulsar data - each row is one rotation period
+  const response = await fetch('/data/pulsar.csv');
+  const csvText = await response.text();
+
+  // Parse CSV - each row contains signal intensity values over time
+  const rows = csvText.trim().split('\n');
+  const pulsarRaw = rows.map(row => row.split(',').map(Number));
+
+  // Transform to [x, y, z] format for faceted line plot
+  // x = time position (scaled to ms), y = signal amplitude, z = rotation number
+  const pulsar = pulsarRaw.flatMap((Y, z) =>
+    Y.map((y, x) => [x * 92 / 299, y, z])
+  );
+
+  // Calculate y domain - divide by 16 for better stacking
+  const yMax = d3.max(pulsar, ([, y]) => y) / 16;
+
+  return Plot.plot({
+    height: 760,
+    marginTop: 30,
+    width: 700,
+    axis: null,
+    style: {
+      background: '#111'
+    },
+    x: { axis: 'bottom', label: 'Time (ms) →', labelAnchor: 'right' },
+    y: { domain: [0, yMax] },
+    marks: [
+      Plot.lineY(pulsar, {
+        x: '0',
+        y: '1',
+        fy: '2',
+        fill: '#111',
+        stroke: 'white',
+        strokeWidth: 1
+      })
+    ]
+  });
+});
+  </script>
+  <div id="pulsar_chart"></div>
+
+  <h2>Joy Division & Unknown Pleasures</h2>
+
+  <div class="joy-division">
+    <h3>The Album Cover That Changed Design</h3>
+    <p>
+      This visualization became one of the most iconic album covers in music history when graphic designer
+      <strong style="color: #fafafa;">Peter Saville</strong> used it for Joy Division's debut album
+      <em>Unknown Pleasures</em> (1979).
+    </p>
+    <p>
+      Saville found the image in the <em>Cambridge Encyclopedia of Astronomy</em>. He inverted the colors
+      (white lines on black background) and removed all labels, creating a stark, mysterious aesthetic
+      that perfectly matched the band's sound.
+    </p>
+    <p>
+      The band's name came from the Nazi term for Jewish women forced into prostitution in concentration camps,
+      reflecting their dark lyrical themes. Lead singer Ian Curtis suffered from epilepsy and depression,
+      and tragically took his own life in 1980, just before the band's American tour.
+    </p>
+    <p>
+      The pulsar image has since been reproduced on countless t-shirts, tattoos, and tributes — often by
+      people who have no idea it represents actual scientific data from a spinning neutron star.
+    </p>
+  </div>
+
+  <h2>The Science Behind the Visualization</h2>
+
+  <h3>Ridgeline Plotting</h3>
+
+  <p>
+    The chart uses a technique called <strong>ridgeline plotting</strong> (now sometimes called a "joy plot"
+    after the album). Each horizontal line represents one rotation of the pulsar (~1.337 seconds of data).
+  </p>
+
+  <p>
+    The key insight is using Observable Plot's <code>fy</code> (facet-y) parameter to stack the 80 signal
+    traces vertically, creating the 3D-like effect where each pulse appears to emerge from behind the previous one.
+  </p>
+
+  <ul>
+    <li><strong>X-axis</strong>: Time within one rotation (~92 milliseconds total)</li>
+    <li><strong>Y-axis</strong>: Signal amplitude (radio intensity)</li>
+    <li><strong>Z-axis</strong>: Rotation number (creates the stacking via <code>fy</code>)</li>
+  </ul>
+
+  <h2>Try Modifying the Code</h2>
+
+  <p>Click on the code block above and try changing:</p>
+
+  <ul>
+    <li>Change <code>stroke: 'white'</code> to <code>stroke: '#00ff88'</code> for a green signal</li>
+    <li>Adjust <code>strokeWidth: 1</code> to make lines thicker or thinner</li>
+    <li>Change <code>background: '#111'</code> to <code>background: '#001122'</code> for a blue tint</li>
+    <li>Try <code>stroke: '#ff6b6b'</code> for a warm red glow</li>
+  </ul>
+
+  <hr>
+
+  <p style="color: #6b7280; font-size: 0.875rem;">
+    Data source: Harold D. Craft, Jr.'s PhD thesis (1970). Visualization inspired by
+    <a href="https://observablehq.com/@mbostock/psr-b1919-21">Mike Bostock's Observable notebook</a>.
+  </p>
+</body>
+</html>

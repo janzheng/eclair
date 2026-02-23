@@ -1,0 +1,10 @@
+{
+  "id": "leafletMap",
+  "name": "Leaflet Map",
+  "icon": "lucide:map",
+  "description": "Interactive maps",
+  "type": "code",
+  "category": "Libraries",
+  "order": 75,
+  "code": "// Leaflet Map - Interactive Maps\n// Using OpenStreetMap tiles\nconst L = await celine.library.L();\n\nconst container = htl.html`<div id=\"map-${Date.now()}\" style=\"height: 400px; width: 100%;\"></div>`;\n\n// Need to wait for container to be in DOM\nsetTimeout(() => {\n  const map = L.map(container).setView([-33.8688, 151.2093], 13);\n\n  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {\n    attribution: '\u00a9 OpenStreetMap contributors'\n  }).addTo(map);\n\n  L.marker([-33.8688, 151.2093])\n    .addTo(map)\n    .bindPopup('Sydney Opera House')\n    .openPopup();\n}, 100);\n\nreturn container;"
+}

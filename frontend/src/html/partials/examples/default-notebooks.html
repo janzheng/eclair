@@ -1,0 +1,531 @@
+const DEFAULT_NOTEBOOKS = {
+  folders: [
+    { id: 1, name: "Examples", parentId: null, order: 0 }
+  ],
+  items: [
+    { id: 1, name: "🎯 Getting Started", folderId: null, order: 0 },
+    { id: 2, name: "📊 Data Visualization Basics", folderId: 1, order: 0 },
+    { id: 3, name: "🧬 Science Examples", folderId: 1, order: 1 },
+    { id: 4, name: "🌐 Working with APIs", folderId: 1, order: 2 },
+    { id: 5, name: "📈 Stock Charts", folderId: 1, order: 3 },
+    { id: 6, name: "📡 Pulsar Signals", folderId: 1, order: 4, type: 'page' },
+    { id: 7, name: "📋 Data Dashboard", folderId: 1, order: 5, type: 'page' }
+  ],
+  notebooks: {
+    1: {
+      cells: [
+        {
+          id: 'cell-welcome-1',
+          type: 'markdown',
+          content: `# Welcome to Celine Notebook! 🎉
+
+This is an interactive computational notebook for data visualization and exploration.
+
+## Quick Start
+
+- **Code cells** (blue) run JavaScript in the browser with access to Observable Plot
+- **Server cells** (yellow) run on the server with network access for API calls
+- **Markdown cells** (green) display formatted text like this one
+
+## Keyboard Shortcuts
+
+- **Ctrl/Cmd + Enter** - Run current cell
+- Double-click markdown to edit
+
+## Try It!
+
+Run the code cell below to see your first visualization:`,
+          order: 0
+        },
+        {
+          id: 'cell-welcome-2',
+          type: 'code',
+          content: `// Your first Plot.js visualization!
+const data = [
+  { x: "A", y: 10 },
+  { x: "B", y: 25 },
+  { x: "C", y: 15 },
+  { x: "D", y: 30 },
+  { x: "E", y: 20 }
+];
+
+return Plot.plot({
+  marks: [
+    Plot.barY(data, { x: "x", y: "y", fill: "steelblue" }),
+    Plot.ruleY([0])
+  ],
+  width: 500,
+  height: 300
+});`,
+          order: 1
+        }
+      ],
+      metadata: { createdAt: new Date().toISOString(), autoRun: true }
+    },
+    2: {
+      cells: [
+        {
+          id: 'cell-viz-1',
+          type: 'markdown',
+          content: `# Data Visualization Basics
+
+This notebook demonstrates common chart types with Observable Plot.`,
+          order: 0
+        },
+        {
+          id: 'cell-viz-2',
+          type: 'code',
+          content: EXAMPLE_CODE.linechart,
+          description: `## Line Charts
+
+Time series data with smooth interpolation and axis labels.`,
+          showDescription: true,
+          order: 1
+        },
+        {
+          id: 'cell-viz-3',
+          type: 'code',
+          content: EXAMPLE_CODE.heatmap,
+          description: `## Heatmaps
+
+Heatmaps are great for showing patterns across two dimensions.`,
+          showDescription: true,
+          order: 2
+        }
+      ],
+      metadata: { createdAt: new Date().toISOString(), autoRun: true }
+    },
+    3: {
+      cells: [
+        {
+          id: 'cell-sci-0',
+          type: 'markdown',
+          content: `# Scientific Visualization Examples
+
+Examples of plots commonly used in scientific research and data analysis.`,
+          order: 0
+        },
+        {
+          id: 'cell-sci-1',
+          type: 'code',
+          content: EXAMPLE_CODE.volcano,
+          description: `## Volcano Plot
+
+A volcano plot showing gene expression data with significant genes highlighted. Points above the threshold lines are statistically significant.`,
+          showDescription: true,
+          order: 1
+        },
+        {
+          id: 'cell-sci-2',
+          type: 'code',
+          content: EXAMPLE_CODE.phage,
+          description: `## Phage-Bacteria Interaction Matrix
+
+Heatmap showing interaction strengths between phages and bacterial strains.`,
+          showDescription: true,
+          order: 2
+        }
+      ],
+      metadata: { createdAt: new Date().toISOString(), autoRun: true }
+    },
+    4: {
+      cells: [
+        {
+          id: 'cell-api-1',
+          type: 'markdown',
+          content: `# Working with External APIs
+
+The notebook automatically detects your data type and renders it appropriately:
+
+- **Array of objects** → Interactive Data Table (search, sort, paginate)
+- **JSON objects** → Formatted JSON Viewer with Monaco (collapsible, copy)
+- **DOM nodes** → Direct render (charts, HTML)`,
+          order: 0
+        },
+        {
+          id: 'cell-api-2',
+          type: 'code',
+          content: EXAMPLE_CODE.dataTableDemo,
+          description: `## Data Table Example
+
+Fetch user data and display as an interactive table with search, sort, and pagination.`,
+          showDescription: true,
+          order: 1
+        },
+        {
+          id: 'cell-api-3',
+          type: 'code',
+          content: EXAMPLE_CODE.jsonViewerDemo,
+          description: `## JSON Viewer Example
+
+Fetch config and display with Monaco editor (collapsible tree view with copy support).`,
+          showDescription: true,
+          order: 2
+        },
+        {
+          id: 'cell-api-4',
+          type: 'code',
+          content: EXAMPLE_CODE.dataTableInline,
+          description: `## Inline Data Tables
+
+Create tables directly from inline arrays without fetching.`,
+          showDescription: true,
+          order: 3
+        },
+        {
+          id: 'cell-api-5',
+          type: 'code',
+          content: EXAMPLE_CODE.countriesApiTable,
+          description: `## Countries API
+
+250 real countries from the REST Countries API with flags and details.`,
+          showDescription: true,
+          order: 4
+        },
+        {
+          id: 'cell-api-6',
+          type: 'code',
+          content: EXAMPLE_CODE.publicApiTable,
+          description: `## JSONPlaceholder API
+
+100 posts from a mock REST API — great for testing and prototyping.`,
+          showDescription: true,
+          order: 5
+        },
+        {
+          id: 'cell-api-7',
+          type: 'code',
+          content: EXAMPLE_CODE.penguins,
+          description: `## Visualizing Fetched Data
+
+Combine fetching with Observable Plot to create data-driven visualizations.`,
+          showDescription: true,
+          order: 6
+        }
+      ],
+      metadata: { createdAt: new Date().toISOString(), autoRun: true }
+    },
+    5: {
+      cells: [
+        {
+          id: 'cell-stock-1',
+          type: 'markdown',
+          content: `# Stock Charts
+
+Financial data visualization examples using real and synthetic stock data. Features candlestick charts, multi-stock comparisons, and Bloomberg-style dashboards.`,
+          order: 0
+        },
+        {
+          id: 'cell-stock-2',
+          type: 'code',
+          content: EXAMPLE_CODE.tslaCandlestick,
+          description: `## TSLA Candlestick Chart
+
+Each candle shows: Body (open/close range), Wicks (high/low), Color (green=bullish, red=bearish). Includes volume bars below.`,
+          showDescription: true,
+          order: 1
+        },
+        {
+          id: 'cell-stock-3',
+          type: 'code',
+          content: EXAMPLE_CODE.stockMulti,
+          description: `## Multi-Stock Comparison
+
+Loads AAPL, AMZN, GOOG, IBM historical data and plots them together with end-of-line labels.`,
+          showDescription: true,
+          order: 2
+        },
+        {
+          id: 'cell-stock-4',
+          type: 'code',
+          content: EXAMPLE_CODE.bollingerBands,
+          description: `## Bollinger Bands
+
+Technical analysis showing 20-day moving average with ±2σ volatility bands. Price near bands indicates overbought/oversold.`,
+          showDescription: true,
+          order: 3
+        },
+        {
+          id: 'cell-stock-5',
+          type: 'code',
+          content: EXAMPLE_CODE.stockGrid,
+          description: `## Stock Dashboard
+
+Bloomberg-style grid with sparklines, current price, daily change, 90-day performance, and high/low for each stock.`,
+          showDescription: true,
+          order: 4
+        },
+        {
+          id: 'cell-stock-6',
+          type: 'code',
+          content: EXAMPLE_CODE.technicalAnalysis,
+          description: `## Technical Analysis Worksheet
+
+Complete analysis with candlesticks, Bollinger Bands, Moving Averages, Volume, MACD, and RSI indicators.`,
+          showDescription: true,
+          order: 5
+        }
+      ],
+      metadata: { createdAt: new Date().toISOString(), autoRun: true }
+    }
+  },
+  pages: {
+    6: {
+      html: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CP 1919 Pulsar Signal</title>
+  <script src="https://cdn.tailwindcss.com"><\/script>
+  <link rel="stylesheet" href="https://esm.sh/jsr/@celine/celine@4.1.0/cell.css" />
+  <script>
+    window.celineReady = new Promise(resolve => {
+      window._celineResolve = resolve;
+    });
+  <\/script>
+  <script type="module">
+    import { CelineModule } from 'https://esm.sh/jsr/@celine/celine@4.1.0';
+    import * as htl from 'https://esm.run/htl@0.3.1';
+    import * as Plot from 'https://esm.run/@observablehq/plot@0.6.16';
+    import * as Inputs from 'https://esm.run/@observablehq/inputs@0.12.0';
+    import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
+    window.htl = htl;
+    window.Plot = Plot;
+    window.Inputs = Inputs;
+    window.d3 = d3;
+    window.celine = CelineModule.usingNewObservableRuntimeAndModule(document);
+    window._celineResolve();
+    window.dispatchEvent(new CustomEvent('celine-ready'));
+  <\/script>
+  <style>
+    body {
+      max-width: 65ch;
+      margin: 3rem auto;
+      padding: 0 1rem;
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      color: #1f2937;
+    }
+    h1, h2, h3 { color: #111827; font-weight: 600; line-height: 1.25; }
+    h1 { font-size: 2rem; margin-bottom: 1rem; }
+    h2 { font-size: 1.5rem; margin-top: 2rem; margin-bottom: 1rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.25rem; margin-top: 1.5rem; margin-bottom: 0.75rem; }
+    p { margin: 1em 0; }
+    ul { margin: 1em 0; padding-left: 1.5em; }
+    li { margin: 0.5em 0; }
+    code { background: #f3f4f6; padding: 0.2em 0.4em; border-radius: 0.25rem; font-size: 0.875em; }
+    a { color: #2563eb; text-decoration: underline; }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    .tip {
+      background: #f0f9ff;
+      border-left: 4px solid #0ea5e9;
+      padding: 1rem;
+      margin: 1.5rem 0;
+      border-radius: 0 0.5rem 0.5rem 0;
+    }
+    .tip strong { color: #0369a1; }
+    .joy-division {
+      background: #18181b;
+      border-radius: 0.5rem;
+      padding: 1.5rem;
+      margin: 1.5rem 0;
+    }
+    .joy-division h3 { color: #ffffff !important; margin-top: 0; font-size: 1.25rem; }
+    .joy-division p { color: #e5e5e5 !important; font-size: 0.875rem; line-height: 1.7; }
+    .joy-division em { color: #ffffff !important; font-style: italic; }
+    .joy-division strong { color: #ffffff !important; }
+    .joy-division a { color: #93c5fd !important; }
+  </style>
+</head>
+<body>
+  <h1>CP 1919 Pulsar Signal</h1>
+
+  <p>
+    The <strong>CP 1919 pulsar</strong> was the first pulsar ever discovered, found by
+    <a href="https://en.wikipedia.org/wiki/Jocelyn_Bell_Burnell">Jocelyn Bell Burnell</a> in 1967.
+    Pulsars are rapidly rotating neutron stars that emit beams of electromagnetic radiation — like cosmic lighthouses.
+  </p>
+
+  <div class="tip">
+    <strong>What is a pulsar?</strong> When a massive star explodes as a supernova, its core can collapse into
+    an incredibly dense neutron star. If the star spins and has a magnetic field, it emits radio beams that
+    sweep across space like a lighthouse beam.
+  </div>
+
+  <h2>The Signal</h2>
+
+  <p>
+    CP 1919 rotates once every <strong>1.337 seconds</strong>. Each rotation produces a distinctive radio pulse.
+    The visualization below shows 80 consecutive rotation periods stacked vertically — this is real data from radio telescopes.
+  </p>
+
+  <script type="module" class="echo" contenteditable>
+await celineReady;
+celine.cell("pulsar_chart", async () => {
+  // Load pulsar data - each row is one rotation period
+  const response = await fetch('/data/pulsar.csv');
+  const csvText = await response.text();
+
+  // Parse CSV - each row contains signal intensity values over time
+  const rows = csvText.trim().split('\\n');
+  const pulsarRaw = rows.map(row => row.split(',').map(Number));
+
+  // Transform to [x, y, z] format for faceted line plot
+  // x = time position (scaled to ms), y = signal amplitude, z = rotation number
+  const pulsar = pulsarRaw.flatMap((Y, z) =>
+    Y.map((y, x) => [x * 92 / 299, y, z])
+  );
+
+  // Calculate y domain - divide by 16 for better stacking
+  const yMax = d3.max(pulsar, ([, y]) => y) / 16;
+
+  return Plot.plot({
+    height: 760,
+    marginTop: 30,
+    width: 700,
+    axis: null,
+    style: {
+      background: '#111'
+    },
+    x: { axis: 'bottom', label: 'Time (ms) →', labelAnchor: 'right' },
+    y: { domain: [0, yMax] },
+    marks: [
+      Plot.lineY(pulsar, {
+        x: '0',
+        y: '1',
+        fy: '2',
+        fill: '#111',
+        stroke: 'white',
+        strokeWidth: 1
+      })
+    ]
+  });
+});
+  <\/script>
+  <div id="pulsar_chart"></div>
+
+  <h2>Joy Division & Unknown Pleasures</h2>
+
+  <div class="joy-division">
+    <h3>The Album Cover That Changed Design</h3>
+    <p>
+      This visualization became one of the most iconic album covers in music history when graphic designer
+      <strong>Peter Saville</strong> used it for Joy Division's debut album
+      <em>Unknown Pleasures</em> (1979).
+    </p>
+    <p>
+      Saville found the image in the <em>Cambridge Encyclopedia of Astronomy</em>. He inverted the colors
+      (white lines on black background) and removed all labels, creating a stark, mysterious aesthetic
+      that perfectly matched the band's sound.
+    </p>
+    <p>
+      The band's name came from the Nazi term for Jewish women forced into prostitution in concentration camps,
+      reflecting their dark lyrical themes. Lead singer Ian Curtis suffered from epilepsy and depression,
+      and tragically took his own life in 1980, just before the band's American tour.
+    </p>
+    <p>
+      The pulsar image has since been reproduced on countless t-shirts, tattoos, and tributes — often by
+      people who have no idea it represents actual scientific data from a spinning neutron star.
+    </p>
+  </div>
+
+  <h2>The Science Behind the Visualization</h2>
+
+  <h3>Ridgeline Plotting</h3>
+
+  <p>
+    The chart uses a technique called <strong>ridgeline plotting</strong> (now sometimes called a "joy plot"
+    after the album). Each horizontal line represents one rotation of the pulsar (~1.337 seconds of data).
+  </p>
+
+  <p>
+    The key insight is using Observable Plot's <code>fy</code> (facet-y) parameter to stack the 80 signal
+    traces vertically, creating the 3D-like effect where each pulse appears to emerge from behind the previous one.
+  </p>
+
+  <ul>
+    <li><strong>X-axis</strong>: Time within one rotation (~92 milliseconds total)</li>
+    <li><strong>Y-axis</strong>: Signal amplitude (radio intensity)</li>
+    <li><strong>Z-axis</strong>: Rotation number (creates the stacking via <code>fy</code>)</li>
+  </ul>
+
+  <h2>Try Modifying the Code</h2>
+
+  <p>Click on the code block above and try changing:</p>
+
+  <ul>
+    <li>Change <code>stroke: 'white'</code> to <code>stroke: '#00ff88'</code> for a green signal</li>
+    <li>Adjust <code>strokeWidth: 1</code> to make lines thicker or thinner</li>
+    <li>Change <code>background: '#111'</code> to <code>background: '#001122'</code> for a blue tint</li>
+    <li>Try <code>stroke: '#ff6b6b'</code> for a warm red glow</li>
+  </ul>
+
+  <hr>
+
+  <p style="color: #6b7280; font-size: 0.875rem;">
+    Data source: Harold D. Craft, Jr.'s PhD thesis (1970). Visualization inspired by
+    <a href="https://observablehq.com/@mbostock/psr-b1919-21">Mike Bostock's Observable notebook</a>.
+  </p>
+</body>
+</html>`,
+      metadata: { createdAt: new Date().toISOString() }
+    },
+    7: {
+      html: `<h1>📋 Data Dashboard</h1>
+
+<p>
+  This page demonstrates <strong>variable references</strong> — you can embed notebook outputs
+  directly into pages using the <code>&#123;@variable&#125;</code> syntax.
+</p>
+
+<div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 0.5rem; padding: 1rem; margin: 1.5rem 0;">
+  <strong>💡 How it works:</strong> Variables are created when notebook cells run.
+  Use <code>&#123;@variable_name&#125;</code> to embed the output here.
+  If a variable isn't loaded yet, you'll see a button to run its source notebook.
+</div>
+
+<h2>Product Inventory</h2>
+
+<p>This table comes from the <strong>Working with APIs</strong> notebook:</p>
+
+{@products}
+
+<h2>Team Overview</h2>
+
+<p>This data comes from the <strong>Getting Started</strong> notebook:</p>
+
+{@team_data}
+
+<p style="color: #6b7280; font-size: 0.875rem; font-style: italic; margin-top: 0.5rem;">
+  Try editing the data in the source notebook, re-run the cell, then come back here to see it update!
+</p>
+
+<hr>
+
+<h2>How to Use Variable References</h2>
+
+<p>In any Celine Page, you can embed notebook outputs:</p>
+
+<pre style="background: #1f2937; color: #e5e7eb; padding: 1rem; border-radius: 0.5rem; overflow-x: auto;"><code>&lt;h2&gt;My Data&lt;/h2&gt;
+&#123;@products&#125;
+
+&lt;h2&gt;My Chart&lt;/h2&gt;
+&#123;@stock_chart&#125;</code></pre>
+
+<p>The system automatically:</p>
+
+<ul>
+  <li>Detects the data type (table, JSON, chart, etc.)</li>
+  <li>Renders it with the appropriate viewer</li>
+  <li>Shows a "Run source" button if the data isn't loaded yet</li>
+</ul>
+
+<p style="color: #6b7280; font-size: 0.875rem; margin-top: 2rem;">
+  Try running different notebooks and refreshing this page to see the data update!
+</p>`,
+      metadata: { createdAt: new Date().toISOString() }
+    }
+  },
+  nextItemId: 8
+};

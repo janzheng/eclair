@@ -1,0 +1,10 @@
+{
+  "id": "fetchapi",
+  "name": "Fetch API",
+  "icon": "lucide:cloud-download",
+  "description": "API fetch example",
+  "type": "code",
+  "category": "Data",
+  "order": 62,
+  "code": "// Fetch data from a public API\n// This runs on the server with network access\nconst response = await fetch('https://jsonplaceholder.typicode.com/posts?_limit=5');\nconst posts = await response.json();\n\n// Return data for use in browser cells\nreturn {\n  posts: posts.map(p => ({ id: p.id, title: p.title })),\n  count: posts.length,\n  fetchedAt: new Date().toISOString()\n};"
+}

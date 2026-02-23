@@ -1,0 +1,62 @@
+{
+  "name": "🎯 Getting Started",
+  "order": 0,
+  "autoRun": true,
+  "cells": [
+    {
+      "id": "cell-welcome-1",
+      "type": "markdown",
+      "content": "# Welcome to Celine Notebook! 🎉\n\nThis is an interactive computational notebook for data visualization and exploration.\n\n## Quick Start\n\n- **Code cells** (blue) run JavaScript in the browser with access to Observable Plot\n- **Server cells** (yellow) run on the server with network access for API calls\n- **Markdown cells** (green) display formatted text like this one\n\n## Keyboard Shortcuts\n\n- **Ctrl/Cmd + Enter** - Run current cell\n- Double-click markdown to edit\n\n## Try It!\n\nRun the code cell below to see your first visualization:",
+      "order": 0
+    },
+    {
+      "id": "cell-welcome-2",
+      "type": "code",
+      "content": "// Your first Plot.js visualization!\nconst data = [\n  { x: \"A\", y: 10 },\n  { x: \"B\", y: 25 },\n  { x: \"C\", y: 15 },\n  { x: \"D\", y: 30 },\n  { x: \"E\", y: 20 }\n];\n\nreturn Plot.plot({\n  marks: [\n    Plot.barY(data, { x: \"x\", y: \"y\", fill: \"steelblue\" }),\n    Plot.ruleY([0])\n  ],\n  width: 500,\n  height: 300\n});",
+      "order": 1
+    },
+    {
+      "id": "cell-variables-intro",
+      "type": "markdown",
+      "content": "---\n\n## Variables: Share Data Between Cells\n\nEvery cell that returns data automatically becomes a **global variable** that you can reference in other cells using the `@` syntax.\n\n### How it works:\n1. A cell returns data → it becomes `@cell_name`\n2. Reference it anywhere with `@cell_name`\n3. Check the **Variables** section in the sidebar to see all available variables",
+      "order": 2
+    },
+    {
+      "id": "cell-json-data",
+      "type": "code",
+      "name": "team_data",
+      "content": "// This cell returns JSON data - it will become @team_data\n// Objects are displayed in an interactive JSON viewer\n\nreturn {\n  team: \"Engineering\",\n  members: [\n    { name: \"Alice\", role: \"Lead\", projects: 5 },\n    { name: \"Bob\", role: \"Senior\", projects: 3 },\n    { name: \"Carol\", role: \"Junior\", projects: 2 }\n  ],\n  budget: 150000,\n  active: true\n};",
+      "description": "Creates a JSON object that becomes the variable `@team_data`",
+      "showDescription": true,
+      "order": 3
+    },
+    {
+      "id": "cell-use-variable",
+      "type": "code",
+      "content": "// Reference the data from above using @team_data\n// The @ syntax is transformed to notebook.team_data automatically\n\nconst data = @team_data;\n\n// Now we can use it to create a visualization!\nreturn Plot.plot({\n  title: `${data.team} Team Projects`,\n  marks: [\n    Plot.barX(data.members, { \n      y: \"name\", \n      x: \"projects\", \n      fill: \"steelblue\" \n    }),\n    Plot.ruleX([0])\n  ],\n  width: 400,\n  height: 200,\n  marginLeft: 60\n});",
+      "description": "Uses `@team_data` to create a chart from the previous cell's data",
+      "showDescription": true,
+      "order": 4
+    },
+    {
+      "id": "cell-variables-tip",
+      "type": "markdown",
+      "content": "### 💡 Tips\n\n- Look at the **Variables** sidebar section - you'll see `@team_data` listed there\n- Click the **@** button to copy the variable reference\n- Click the **{ }** button to copy the actual data as JSON\n- Hover over a variable to see a preview of its value\n- Arrays show as interactive tables, objects as JSON viewers",
+      "order": 5
+    },
+    {
+      "id": "cell-cross-notebook-intro",
+      "type": "markdown",
+      "content": "---\n\n## Cross-Notebook Variables\n\nVariables are **global across all notebooks**! You can reference data from one notebook in another.\n\n### ⚠️ Important: Variables require re-running\n\nVariables only exist **after their source cell has been run**. If you:\n- Refresh the page → Variables are cleared, run the source cell again\n- Reference a variable that hasn't been run → You'll get `undefined`\n\n### ▶ Quick Run from Sidebar\n\nVariables from other notebooks show a **play button** (▶) in the sidebar. Click it to:\n1. Switch to the source notebook\n2. Run all its cells\n3. Refresh the variable data",
+      "order": 6
+    },
+    {
+      "id": "cell-cross-notebook-example",
+      "type": "code",
+      "content": "// Using data from another notebook!\n// This references @products from the \"Working with APIs\" notebook\n//\n// ▶ TIP: If @products is undefined, click the play button next to it in the sidebar!\n\nif (typeof @products === 'undefined') {\n  return '⚠️ @products is not available yet. Click ▶ next to @products in the Variables sidebar to run its source notebook!';\n}\n\n// Filter to just Electronics and create a price chart\nconst electronics = @products.filter(p => p.category === 'Electronics');\n\nreturn Plot.plot({\n  title: 'Electronics Prices (from Working with APIs notebook)',\n  marks: [\n    Plot.barX(electronics, { \n      y: 'name', \n      x: 'price', \n      fill: 'steelblue',\n      sort: { y: 'x', reverse: true }\n    }),\n    Plot.ruleX([0])\n  ],\n  width: 500,\n  height: 250,\n  marginLeft: 140\n});",
+      "description": "Uses `@products` from the **Working with APIs** notebook. Click ▶ in the sidebar to run it!",
+      "showDescription": true,
+      "order": 7
+    }
+  ]
+}

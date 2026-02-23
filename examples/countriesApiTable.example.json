@@ -1,0 +1,10 @@
+{
+  "id": "countriesApiTable",
+  "name": "Countries API",
+  "icon": "lucide:globe",
+  "description": "250 countries from REST API",
+  "type": "code",
+  "category": "Smart Output",
+  "order": 94,
+  "code": "// Fetch Countries from REST Countries API\n// Real country data with population, area, currencies\n\nconst response = await fetch('https://restcountries.com/v3.1/all?fields=name,capital,population,area,region,subregion,currencies,flags');\nconst countries = await response.json();\n\n// Transform for table display\nconst tableData = countries\n  .filter(c => c.capital && c.population > 0)\n  .map(c => ({\n    name: c.name.common,\n    capital: c.capital?.[0] || 'N/A',\n    region: c.region,\n    subregion: c.subregion || 'N/A',\n    population: c.population.toLocaleString(),\n    area: c.area ? c.area.toLocaleString() + ' km\u00b2' : 'N/A'\n  }))\n  .sort((a, b) => a.name.localeCompare(b.name));\n\n// 250 countries - try searching for \"Europe\" or sorting by population!\nreturn tableData;"
+}

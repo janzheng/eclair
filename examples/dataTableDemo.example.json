@@ -1,0 +1,10 @@
+{
+  "id": "dataTableDemo",
+  "name": "Data Table",
+  "icon": "lucide:table",
+  "description": "Interactive table with search/sort",
+  "type": "code",
+  "category": "Smart Output",
+  "order": 90,
+  "code": "// Data Table Demo - User Directory\n// Fetches sample user data and displays as an interactive table\n// Features: Search, Sort (click headers), Pagination, Toggle to JSON view\n\nconst response = await fetch('/data/sample-users.json');\nconst users = await response.json();\n\n// Return the array of objects - automatically renders as a data table!\nreturn users;"
+}

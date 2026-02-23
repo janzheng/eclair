@@ -1,0 +1,783 @@
+#!/usr/bin/env -S deno run -A
+/**
+ * CLI tool for exporting celine-notebook cells and notebooks as images/PDFs
+ *
+ * Usage:
+ *   deno task export --input notebook.json --output ./images/ --format png --all
+ *   deno task export --input notebook.json --cell cell-1 --output cell.png
+ *   deno task export --input notebook.json --output notebook.pdf --format pdf
+ *   deno task export --page mypage.html --page-name "Report" -o report.pdf
+ */
+
+import { parseArgs } from "@std/cli/parse-args";
+import { join, dirname, basename, extname } from "@std/path";
+import {
+  captureNotebookCells,
+  capturePageAsPdf,
+  exportCellAsImage,
+  closeBrowser,
+  type NotebookExport,
+} from "../src/export/mod.ts";
+
+const args = parseArgs(Deno.args, {
+  string: ["input", "output", "format", "cell", "width", "page", "page-name", "server"],
+  boolean: ["all", "help", "no-caption", "no-title", "show-code"],
+  default: {
+    format: "png",
+    width: "800",
+    server: "http://127.0.0.1:8030",
+  },
+  alias: {
+    i: "input",
+    o: "output",
+    f: "format",
+    c: "cell",
+    h: "help",
+    a: "all",
+    w: "width",
+    s: "server",
+  },
+});
+
+function printHelp() {
+  console.log(`
+celine-notebook export CLI
+
+Usage:
+  deno task export [options]
+
+Options:
+  -i, --input <file>     Input notebook JSON file
+  -o, --output <path>    Output file or directory
+  -f, --format <format>  Output format: png, svg, pdf (default: png)
+  -c, --cell <id>        Export specific cell by ID
+  -a, --all              Export all cells as separate images
+  -w, --width <px>       Output width in pixels (default: 800)
+  -s, --server <url>     Server URL for data fetching (default: http://127.0.0.1:8030)
+  --no-title             Don't include title in figure
+  --no-caption           Don't include caption/description in figure
+  --show-code            Show code in PDF export (hidden by default)
+  --page <file>          Export an HTML page file as PDF
+  --page-name <name>     Title for page PDF export
+  -h, --help             Show this help message
+
+Examples:
+  # Export single cell as image
+  deno task export -i notebook.json -c cell-1 -o cell.png
+
+  # Export single cell as SVG
+  deno task export -i notebook.json -c cell-1 -o chart.svg -f svg
+
+  # Export all cells as images
+  deno task export -i notebook.json -a -o ./images/
+
+  # Export notebook as PDF (clean, code hidden)
+  deno task export -i notebook.json -o notebook.pdf -f pdf
+
+  # Export notebook as PDF with code visible
+  deno task export -i notebook.json -o notebook.pdf -f pdf --show-code
+
+  # Export HTML page as PDF
+  deno task export --page mypage.html --page-name "Report" -o report.pdf
+
+  # Export cell without decoration
+  deno task export -i notebook.json -c cell-1 -o cell.png --no-title --no-caption
+`);
+}
+
+async function main() {
+  if (args.help) {
+    printHelp();
+    Deno.exit(0);
+  }
+
+  // Handle page export (doesn't require --input)
+  if (args.page) {
+    try {
+      const pageContent = await Deno.readTextFile(args.page);
+      const pageName = args["page-name"] || "Exported Page";
+      const output = args.output || pageName.replace(/[^a-z0-9]/gi, "-").toLowerCase() + ".pdf";
+      const width = parseInt(args.width, 10);
+      const showCode = args["show-code"] ?? false;
+      const serverUrl = args.server;
+
+      console.log(`Exporting page as PDF: ${output}`);
+
+      // Extract and pre-fetch data URLs from page content
+      const allFetchUrls = new Set<string>();
+      const urls = extractFetchUrls(pageContent);
+      urls.forEach(url => allFetchUrls.add(url));
+
+      let prefetchedData: Record<string, unknown> = {};
+      if (allFetchUrls.size > 0) {
+        console.log(`  Pre-fetching ${allFetchUrls.size} data URL(s) from ${serverUrl}...`);
+        prefetchedData = await prefetchData([...allFetchUrls], serverUrl);
+        const fetched = Object.keys(prefetchedData).length;
+        if (fetched < allFetchUrls.size) {
+          console.log(`  Warning: Only ${fetched}/${allFetchUrls.size} URLs fetched (is the server running?)`);
+        }
+      }
+
+      const fullHtml = generatePageHtml(pageContent, pageName, { showCode, prefetchedData });
+      const pdf = await capturePageAsPdf(fullHtml, { width });
+
+      await Deno.writeFile(output, pdf);
+      console.log(`Created: ${output} (${pdf.length} bytes)`);
+      return;
+    } catch (error) {
+      console.error("Page export failed:", error.message);
+      Deno.exit(1);
+    } finally {
+      await closeBrowser();
+    }
+  }
+
+  // Require --input for notebook operations
+  if (!args.input) {
+    printHelp();
+    Deno.exit(1);
+  }
+
+  try {
+    // Load notebook
+    const notebookPath = args.input;
+    const notebookText = await Deno.readTextFile(notebookPath);
+    const notebook: NotebookExport = JSON.parse(notebookText);
+
+    const width = parseInt(args.width, 10);
+    const format = args.format as "png" | "svg" | "pdf";
+
+    if (format === "pdf") {
+      // Export as PDF
+      const output = args.output || notebook.name.replace(/[^a-z0-9]/gi, "-").toLowerCase() + ".pdf";
+      const showCode = args["show-code"] ?? false;
+      const serverUrl = args.server;
+      console.log(`Exporting notebook as PDF: ${output}${showCode ? " (with code)" : " (code hidden)"}`);
+
+      // Extract and pre-fetch data URLs from all cells
+      const allFetchUrls = new Set<string>();
+      for (const cell of notebook.cells) {
+        if (cell.type === "code") {
+          const urls = extractFetchUrls(cell.content);
+          urls.forEach(url => allFetchUrls.add(url));
+        }
+      }
+
+      let prefetchedData: Record<string, unknown> = {};
+      if (allFetchUrls.size > 0) {
+        console.log(`  Pre-fetching ${allFetchUrls.size} data URL(s) from ${serverUrl}...`);
+        prefetchedData = await prefetchData([...allFetchUrls], serverUrl);
+        const fetched = Object.keys(prefetchedData).length;
+        if (fetched < allFetchUrls.size) {
+          console.log(`  Warning: Only ${fetched}/${allFetchUrls.size} URLs fetched (is the server running?)`);
+        }
+      }
+
+      // Generate page HTML with pre-fetched data
+      const pageHtml = generateFullPageHtml(notebook, { showCode, prefetchedData });
+      const pdf = await capturePageAsPdf(pageHtml, { width });
+
+      await Deno.writeFile(output, pdf);
+      console.log(`Created: ${output} (${pdf.length} bytes)`);
+    } else if (args.cell) {
+      // Export single cell
+      const output = args.output || `${args.cell}.${format}`;
+      console.log(`Exporting cell ${args.cell} as ${format}: ${output}`);
+
+      const result = await exportCellAsImage(notebook, args.cell, {
+        format,
+        width,
+        includeTitle: !args["no-title"],
+        includeCaption: !args["no-caption"],
+      });
+
+      await Deno.writeFile(output, result.data);
+      console.log(`Created: ${output} (${result.data.length} bytes)`);
+    } else if (args.all) {
+      // Export all cells
+      const outputDir = args.output || "./export";
+      await Deno.mkdir(outputDir, { recursive: true });
+      console.log(`Exporting all cells to: ${outputDir}`);
+
+      const codeCells = notebook.cells.filter(
+        (c) => c.type === "code" && c.visibility !== "deactivated"
+      );
+
+      for (const cell of codeCells) {
+        try {
+          console.log(`  Capturing cell: ${cell.id}`);
+          const result = await exportCellAsImage(notebook, cell.id, {
+            format,
+            width,
+            includeTitle: !args["no-title"],
+            includeCaption: !args["no-caption"],
+          });
+
+          const outputPath = join(outputDir, result.filename);
+          await Deno.writeFile(outputPath, result.data);
+          console.log(`  Created: ${outputPath}`);
+        } catch (error) {
+          console.error(`  Failed to export ${cell.id}:`, error.message);
+        }
+      }
+    } else {
+      console.error("Please specify --cell <id>, --all, or --format pdf");
+      Deno.exit(1);
+    }
+  } catch (error) {
+    console.error("Export failed:", error.message);
+    Deno.exit(1);
+  } finally {
+    await closeBrowser();
+  }
+}
+
+/**
+ * Extract URLs that the cell code might fetch from
+ */
+function extractFetchUrls(code: string): string[] {
+  const urls: string[] = [];
+  // Match fetch('/path') or fetch("/path")
+  const fetchRegex = /fetch\s*\(\s*['"](\/[^'"]+)['"]/g;
+  let match;
+  while ((match = fetchRegex.exec(code)) !== null) {
+    urls.push(match[1]);
+  }
+  return urls;
+}
+
+/**
+ * Pre-fetch data from URLs
+ */
+async function prefetchData(urls: string[], serverBaseUrl: string): Promise<Record<string, unknown>> {
+  const data: Record<string, unknown> = {};
+  for (const url of urls) {
+    try {
+      const fullUrl = serverBaseUrl + url;
+      const response = await fetch(fullUrl);
+      if (response.ok) {
+        // Try to parse as JSON, fall back to text
+        const contentType = response.headers.get("content-type") || "";
+        if (contentType.includes("json")) {
+          data[url] = await response.json();
+        } else {
+          data[url] = await response.text();
+        }
+      }
+    } catch (error) {
+      console.warn(`  [Prefetch] Failed to fetch ${url}:`, error.message);
+    }
+  }
+  return data;
+}
+
+/**
+ * Generate full page HTML for PDF export
+ */
+function generateFullPageHtml(
+  notebook: NotebookExport,
+  options: { showCode?: boolean; prefetchedData?: Record<string, unknown> } = {}
+): string {
+  const { showCode = false, prefetchedData = {} } = options;
+
+  const visibleCells = notebook.cells.filter(
+    (c) => c.visibility !== "deactivated"
+  );
+
+  const cellsHtml = visibleCells
+    .map((cell) => {
+      if (cell.type === "markdown") {
+        // Use data attribute for markdown parsing in browser
+        const escaped = escapeHtml(cell.content);
+        return `<div class="cell-block markdown-cell" data-markdown="${escaped.replace(/"/g, '&quot;')}"></div>`;
+      }
+      if (cell.type === "python") {
+        // Hide python code when showCode is false
+        if (!showCode) {
+          return `<div class="cell-block python-output" data-cell-id="${cell.id}"><!-- Python cell output would appear here --></div>`;
+        }
+        return `<pre class="cell-block python-placeholder">${escapeHtml(cell.content)}</pre>`;
+      }
+
+      const cellId = "cell_" + cell.id.replace(/-/g, "_");
+      const escapedContent = cell.content.replace(/<\/script>/gi, "<\\/script>");
+
+      let html = `<div class="cell-block">`;
+      if (cell.description && cell.showDescription !== false) {
+        const escapedDesc = escapeHtml(cell.description);
+        html += `<div class="cell-description" data-markdown="${escapedDesc.replace(/"/g, '&quot;')}"></div>\n`;
+      }
+
+      html += `<div id="output-${cell.id}" class="cell-output" data-cell-id="${cell.id}"></div>
+<script type="module">
+await window.celineReady;
+try {
+  // Execute cell code directly and capture result
+  const result = await (async () => {
+${escapedContent}
+  })();
+
+  // Append result to output
+  const output = document.getElementById("output-${cell.id}");
+  if (result instanceof Node) {
+    output.appendChild(result);
+  } else if (result && typeof result === 'object' && result.outerHTML) {
+    output.innerHTML = result.outerHTML;
+  } else if (result !== undefined && result !== null) {
+    output.textContent = String(result);
+  }
+} catch (e) {
+  console.error("Cell ${cell.id} error:", e);
+  document.getElementById("output-${cell.id}").textContent = "Error: " + e.message;
+}
+</script>
+</div>`;
+
+      return html;
+    })
+    .join("\n\n");
+
+  // CSS to hide code when showCode is false
+  const hideCodeStyle = !showCode ? `
+    .python-placeholder { display: none !important; }
+  ` : "";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(notebook.name)}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://esm.sh/jsr/@celine/celine@4.1.0/cell.css" />
+  <script>
+    window.celineReady = new Promise(resolve => {
+      window._celineResolve = resolve;
+    });
+
+    // Pre-fetched data from server (embedded at build time)
+    window.__prefetchedData = ${JSON.stringify(prefetchedData)};
+
+    // Override fetch to use pre-fetched data for relative URLs
+    const originalFetch = window.fetch;
+    window.fetch = async (url, options) => {
+      if (typeof url === 'string' && url.startsWith('/')) {
+        if (window.__prefetchedData[url] !== undefined) {
+          const data = window.__prefetchedData[url];
+          if (typeof data === 'string') {
+            return new Response(data, {
+              status: 200,
+              headers: { 'Content-Type': 'text/plain' }
+            });
+          }
+          return new Response(JSON.stringify(data), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+      }
+      return originalFetch(url, options);
+    };
+  </script>
+  <script type="module">
+    import { CelineModule } from 'https://esm.sh/jsr/@celine/celine@4.1.0';
+    import * as htl from 'https://esm.run/htl@0.3.1';
+    import * as Plot from 'https://esm.run/@observablehq/plot@0.6.16';
+    import * as Inputs from 'https://esm.run/@observablehq/inputs@0.12.0';
+    import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
+    import { marked } from 'https://esm.run/marked@12.0.0';
+    window.htl = htl;
+    window.Plot = Plot;
+    window.Inputs = Inputs;
+    window.d3 = d3;
+    window.marked = marked;
+    window.celine = CelineModule.usingNewObservableRuntimeAndModule(document);
+
+    // Parse all markdown content
+    document.querySelectorAll('[data-markdown]').forEach(el => {
+      const md = el.getAttribute('data-markdown');
+      if (md) {
+        el.innerHTML = marked.parse(md);
+      }
+    });
+
+    window._celineResolve();
+  </script>
+  <style>
+    /* ========== Print Styles ========== */
+    @media print {
+      body { max-width: none; margin: 0; padding: 2cm; }
+      .cell-block { page-break-inside: avoid; break-inside: avoid; }
+      .cell-output { page-break-inside: avoid; break-inside: avoid; }
+      .markdown-cell { page-break-inside: avoid; break-inside: avoid; }
+      svg { page-break-inside: avoid; break-inside: avoid; }
+    }
+
+    /* ========== Base ========== */
+    body {
+      max-width: 65ch;
+      margin: 3rem auto;
+      padding: 0 1rem;
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.75;
+      color: #374151;
+    }
+
+    /* ========== Headings ========== */
+    h1, h2, h3, h4, h5, h6 {
+      color: #111827;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+    }
+    h1 {
+      font-size: 2.25em;
+      margin-top: 0;
+      margin-bottom: 0.8888889em;
+    }
+    h2 {
+      font-size: 1.5em;
+      margin-top: 1.5em;
+      margin-bottom: 0.75em;
+      padding-bottom: 0.25em;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    h3 {
+      font-size: 1.25em;
+      margin-top: 1.4em;
+      margin-bottom: 0.6em;
+    }
+    h4 {
+      font-size: 1em;
+      margin-top: 1.25em;
+      margin-bottom: 0.5em;
+    }
+    h5, h6 {
+      font-size: 0.875em;
+      margin-top: 1.25em;
+      margin-bottom: 0.4em;
+    }
+    h6 { color: #6b7280; }
+
+    /* ========== Paragraphs ========== */
+    p {
+      margin-top: 1em;
+      margin-bottom: 1em;
+    }
+
+    /* ========== Links ========== */
+    a {
+      color: #2563eb;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      font-weight: 500;
+    }
+    a:hover { color: #1d4ed8; }
+
+    /* ========== Bold/Strong ========== */
+    strong, b {
+      color: #111827;
+      font-weight: 600;
+    }
+
+    /* ========== Italic ========== */
+    em, i { font-style: italic; }
+
+    /* ========== Inline Code ========== */
+    code {
+      color: #1f2937;
+      background-color: #f3f4f6;
+      padding: 0.2em 0.4em;
+      border-radius: 0.25rem;
+      font-size: 0.875em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 500;
+    }
+
+    /* ========== Code Blocks ========== */
+    pre {
+      color: #e5e7eb;
+      background-color: #1f2937;
+      overflow-x: auto;
+      font-size: 0.875em;
+      line-height: 1.7142857;
+      margin-top: 1.5em;
+      margin-bottom: 1.5em;
+      border-radius: 0.375rem;
+      padding: 0.875em 1.125em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    pre code {
+      background-color: transparent;
+      padding: 0;
+      font-size: inherit;
+      font-weight: normal;
+      color: inherit;
+      border-radius: 0;
+    }
+
+    /* ========== Blockquotes ========== */
+    blockquote {
+      font-style: italic;
+      color: #6b7280;
+      border-left: 4px solid #e5e7eb;
+      margin-top: 1.25em;
+      margin-bottom: 1.25em;
+      padding-left: 1em;
+    }
+    blockquote p { margin: 0.5em 0; }
+    blockquote p:first-child { margin-top: 0; }
+    blockquote p:last-child { margin-bottom: 0; }
+
+    /* ========== Horizontal Rule ========== */
+    hr {
+      border: none;
+      border-top: 1px solid #e5e7eb;
+      margin-top: 2.5em;
+      margin-bottom: 2.5em;
+    }
+
+    /* ========== Lists ========== */
+    ul, ol {
+      margin-top: 1em;
+      margin-bottom: 1em;
+      padding-left: 1.625em;
+    }
+    ul { list-style-type: disc; }
+    ol { list-style-type: decimal; }
+    li {
+      margin-top: 0.375em;
+      margin-bottom: 0.375em;
+    }
+    ul ul, ul ol, ol ul, ol ol {
+      margin-top: 0.5em;
+      margin-bottom: 0.5em;
+    }
+    li::marker { color: #9ca3af; }
+    ol > li::marker {
+      color: #6b7280;
+      font-weight: 500;
+    }
+
+    /* ========== Tables ========== */
+    table {
+      width: 100%;
+      table-layout: auto;
+      text-align: left;
+      margin-top: 1.5em;
+      margin-bottom: 1.5em;
+      font-size: 0.875rem;
+      line-height: 1.5;
+      border-collapse: separate;
+      border-spacing: 0;
+      border: 1px solid #e5e7eb;
+      border-radius: 0.5rem;
+      overflow: hidden;
+      background-color: white;
+    }
+    thead { background-color: #f3f4f6; }
+    thead th {
+      color: #6b7280;
+      font-weight: 500;
+      vertical-align: middle;
+      padding: 0.75rem 1rem;
+      text-align: left;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    tbody tr { transition: background-color 0.15s; }
+    tbody tr:hover { background-color: rgba(0, 0, 0, 0.025); }
+    tbody td {
+      vertical-align: middle;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody td:first-child { font-weight: 500; }
+
+    /* ========== Images ========== */
+    img {
+      margin-top: 1.5em;
+      margin-bottom: 1.5em;
+      border-radius: 0.375rem;
+      max-width: 100%;
+    }
+    svg { max-width: 100%; height: auto; }
+
+    /* ========== Keyboard Input ========== */
+    kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.875em;
+      padding: 0.125em 0.375em;
+      border-radius: 0.25rem;
+      border: 1px solid #d1d5db;
+      background-color: #f9fafb;
+      box-shadow: 0 1px 0 #d1d5db;
+    }
+
+    /* ========== Cell Blocks ========== */
+    .cell-block { margin: 2rem 0; }
+
+    /* ========== Cell Descriptions ========== */
+    .cell-description {
+      background: #f9fafb;
+      border-left: 3px solid #6366f1;
+      padding: 0.75rem 1rem;
+      margin: 0 0 1rem 0;
+      border-radius: 0 0.25rem 0.25rem 0;
+    }
+    .cell-description h2, .cell-description h3, .cell-description h4 {
+      margin-top: 0;
+      border-bottom: none;
+      padding-bottom: 0;
+      font-size: 1.1em;
+    }
+    .cell-description p { margin: 0.5em 0; }
+    .cell-description p:first-child { margin-top: 0; }
+    .cell-description p:last-child { margin-bottom: 0; }
+    .cell-description code { background: #e5e7eb; }
+
+    /* ========== Markdown Cells ========== */
+    .markdown-cell { margin: 1.5rem 0; }
+    .markdown-cell > *:first-child { margin-top: 0; }
+    .markdown-cell > *:last-child { margin-bottom: 0; }
+
+    /* ========== Python Placeholder ========== */
+    .python-placeholder {
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      border-radius: 0.5rem;
+      padding: 1rem;
+      margin: 1rem 0;
+      font-family: monospace;
+      font-size: 0.875rem;
+      color: #92400e;
+    }
+    ${hideCodeStyle}
+  </style>
+</head>
+<body>
+<h1>${escapeHtml(notebook.name)}</h1>
+${cellsHtml}
+</body>
+</html>`;
+}
+
+/**
+ * Generate HTML for page PDF export
+ */
+function generatePageHtml(
+  pageContent: string,
+  _pageName: string,
+  options: { showCode?: boolean; prefetchedData?: Record<string, unknown> } = {}
+): string {
+  const { showCode = false, prefetchedData = {} } = options;
+
+  // For pages that are already full HTML documents, inject scripts directly
+  const isFullHtml = pageContent.includes('<html') || pageContent.includes('<!DOCTYPE');
+
+  if (isFullHtml) {
+    let html = pageContent;
+
+    // Inject fetch override right after the opening <script> tag (before celineReady setup)
+    // This ensures fetch is overridden before any module scripts run
+    const hasPrefetchData = Object.keys(prefetchedData).length > 0;
+    if (hasPrefetchData) {
+      const fetchOverride = `<script>
+    // Pre-fetched data from server (embedded at export time)
+    window.__prefetchedData = ${JSON.stringify(prefetchedData)};
+    const originalFetch = window.fetch;
+    window.fetch = async (url, options) => {
+      if (typeof url === 'string' && url.startsWith('/')) {
+        if (window.__prefetchedData[url] !== undefined) {
+          const data = window.__prefetchedData[url];
+          if (typeof data === 'string') {
+            return new Response(data, { status: 200, headers: { 'Content-Type': 'text/plain' } });
+          }
+          return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+      }
+      return originalFetch(url, options);
+    };
+  </script>\n`;
+
+      // Inject right after <head> or after first <meta charset>
+      const headMatch = html.match(/<head[^>]*>/i);
+      if (headMatch) {
+        const insertPos = headMatch.index! + headMatch[0].length;
+        html = html.slice(0, insertPos) + '\n  ' + fetchOverride + html.slice(insertPos);
+      }
+    }
+
+    // Inject prose styles with !important to override Tailwind Preflight (dynamically generated)
+    const extraStyles = `<style>
+    /* Override Tailwind Preflight heading resets - !important needed because Tailwind CDN injects styles at runtime */
+    h1, h2, h3, h4, h5, h6 { color: #111827 !important; font-weight: 600 !important; line-height: 1.25 !important; letter-spacing: -0.015em !important; }
+    h1 { font-size: 2.25em !important; margin-top: 0 !important; margin-bottom: 0.889em !important; }
+    h2 { font-size: 1.5em !important; margin-top: 1.5em !important; margin-bottom: 0.75em !important; padding-bottom: 0.25em !important; border-bottom: 1px solid #e5e7eb !important; }
+    h3 { font-size: 1.25em !important; margin-top: 1.4em !important; margin-bottom: 0.6em !important; }
+    h4 { font-size: 1em !important; margin-top: 1.25em !important; margin-bottom: 0.5em !important; }
+    h5, h6 { font-size: 0.875em !important; margin-top: 1.25em !important; margin-bottom: 0.4em !important; }
+    h6 { color: #6b7280 !important; }
+    p { margin-top: 1em !important; margin-bottom: 1em !important; }
+    a { color: #2563eb !important; text-decoration: underline !important; text-underline-offset: 2px !important; }
+    a:hover { color: #1d4ed8 !important; }
+    strong, b { color: #111827 !important; font-weight: 600 !important; }
+    ul, ol { margin-top: 1em !important; margin-bottom: 1em !important; padding-left: 1.625em !important; }
+    ul { list-style-type: disc !important; }
+    ol { list-style-type: decimal !important; }
+    li { margin-top: 0.375em !important; margin-bottom: 0.375em !important; }
+    li::marker { color: #9ca3af !important; }
+    code { color: #1f2937 !important; background-color: #f3f4f6 !important; padding: 0.2em 0.4em !important; border-radius: 0.25rem !important; font-size: 0.875em !important; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important; }
+    pre { color: #e5e7eb !important; background-color: #1f2937 !important; overflow-x: auto !important; font-size: 0.875em !important; line-height: 1.714 !important; margin-top: 1.5em !important; margin-bottom: 1.5em !important; border-radius: 0.375rem !important; padding: 0.875em 1.125em !important; }
+    pre code { background-color: transparent !important; padding: 0 !important; font-size: inherit !important; color: inherit !important; }
+    blockquote { font-style: italic !important; color: #6b7280 !important; border-left: 4px solid #e5e7eb !important; margin: 1.25em 0 !important; padding-left: 1em !important; }
+    hr { border: none !important; border-top: 1px solid #e5e7eb !important; margin: 2.5em 0 !important; }
+    table { width: 100% !important; border-collapse: separate !important; border-spacing: 0 !important; border: 1px solid #e5e7eb !important; border-radius: 0.5rem !important; overflow: hidden !important; }
+    thead { background-color: #f3f4f6 !important; }
+    thead th { color: #6b7280 !important; font-weight: 500 !important; padding: 0.75rem 1rem !important; text-align: left !important; border-bottom: 1px solid #e5e7eb !important; }
+    tbody td { padding: 0.75rem 1rem !important; border-bottom: 1px solid #e5e7eb !important; }
+    tbody tr:last-child td { border-bottom: none !important; }
+    img { max-width: 100% !important; border-radius: 0.375rem !important; }
+    svg { max-width: 100% !important; height: auto !important; }
+    @media print {
+      body { max-width: none !important; margin: 0 !important; padding: 2cm !important; }
+      svg { page-break-inside: avoid !important; break-inside: avoid !important; }
+    }
+    ${!showCode ? `
+    code-cell pre,
+    code-cell .code-editor,
+    .code-block,
+    .echo,
+    pre[class*="language-"] { display: none !important; }
+    ` : ""}
+  </style>`;
+
+    // Insert before </head>
+    html = html.replace('</head>', extraStyles + '\n</head>');
+
+    return html;
+  }
+
+  // Fallback for non-HTML page content (plain HTML fragments)
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Export</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+${pageContent}
+</body>
+</html>`;
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+main();

@@ -1,0 +1,10 @@
+{
+  "id": "hierarchicalEdgeBundle",
+  "name": "Edge Bundle",
+  "icon": "lucide:git-merge",
+  "description": "Interactive edge bundling",
+  "type": "code",
+  "category": "Advanced",
+  "order": 33,
+  "code": "// Hierarchical Edge Bundle - Les Miserables\n// Dynamically loads data from /data/les-miserables.json\nconst response = await fetch('/data/les-miserables.json');\nconst sampleData = await response.json();\n\nconst samegroup = (() => {\n  const groups = new Map(sampleData.nodes.map((d) => [d.id, d.group]));\n  return ({source, target}) => {\n    const sourceGroup = groups.get(source);\n    const targetGroup = groups.get(target);\n    return sourceGroup === targetGroup ? sourceGroup : null;\n  };\n})();\n\nreturn Plot.plot({\n  height: 1000,\n  marginLeft: 100,\n  axis: null,\n  x: {domain: [0, 1]},\n  color: {domain: d3.range(6), unknown: \"#ccc\"},\n  marks: [\n    Plot.dot(sampleData.nodes, {\n      x: 0,\n      y: \"id\",\n      fill: \"group\",\n      sort: {y: \"fill\"}\n    }),\n    Plot.text(sampleData.nodes, {\n      x: 0,\n      y: \"id\",\n      text: \"id\",\n      textAnchor: \"end\",\n      dx: -6,\n      fill: \"group\"\n    }),\n    Plot.arrow(sampleData.links, {\n      x: 0,\n      y1: \"source\",\n      y2: \"target\",\n      sweep: \"-y\",\n      bend: 90,\n      headLength: 0,\n      stroke: samegroup,\n      sort: samegroup,\n      reverse: true\n    })\n  ]\n});"
+}

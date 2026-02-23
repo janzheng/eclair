@@ -1,0 +1,10 @@
+{
+  "id": "uvHeatmap",
+  "name": "UV Heatmap",
+  "icon": "lucide:grid-3x3",
+  "description": "Unipept Visualizations library",
+  "type": "code",
+  "category": "Libraries",
+  "order": 70,
+  "code": "// UV Heatmap - Phage-Bacteria Interactions (unipept-visualizations)\n// Dynamically loads data from /data/uv-heatmap.json\nconst uv = await import('https://esm.sh/unipept-visualizations@2.0.8');\n\n// Fetch data from server\nconst response = await fetch('/data/uv-heatmap.json');\nconst { rows, cols, grid } = await response.json();\n\n// Create container\nconst container = document.createElement('div');\ncontainer.style.cssText = 'min-width: 600px; min-height: 400px;';\n\n// Create heatmap after container is in DOM\nsetTimeout(() => {\n  new uv.default.Heatmap(container, grid, rows, cols, {\n    height: 500,\n    width: 600,\n    showLegend: true,\n    onClick: (row, col) => console.log(`Clicked: ${rows[row]}, ${cols[col]}, Value: ${grid[row][col]}`)\n  });\n}, 100);\n\nreturn container;"
+}

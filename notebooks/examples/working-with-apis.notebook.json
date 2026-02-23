@@ -1,0 +1,62 @@
+{
+  "name": "🌐 Working with APIs",
+  "order": 2,
+  "autoRun": true,
+  "cells": [
+    {
+      "id": "cell-api-1",
+      "type": "markdown",
+      "content": "# Working with External APIs\n\nThe notebook automatically detects your data type and renders it appropriately:\n\n- **Array of objects** → Interactive Data Table (search, sort, paginate)\n- **JSON objects** → Formatted JSON Viewer with Monaco (collapsible, copy)\n- **DOM nodes** → Direct render (charts, HTML)",
+      "order": 0
+    },
+    {
+      "id": "cell-api-2",
+      "type": "code",
+      "content": "// Data Table Demo - User Directory\n// Fetches sample user data and displays as an interactive table\n// Features: Search, Sort (click headers), Pagination, Toggle to JSON view\n\nconst response = await fetch('/data/sample-users.json');\nconst users = await response.json();\n\n// Return the array of objects - automatically renders as a data table!\nreturn users;",
+      "description": "## Data Table Example\n\nFetch user data and display as an interactive table with search, sort, and pagination.",
+      "showDescription": true,
+      "order": 1
+    },
+    {
+      "id": "cell-api-3",
+      "type": "code",
+      "content": "// JSON Viewer Demo - App Configuration\n// Fetches a complex nested JSON object and displays it with syntax highlighting\n// Features: Formatted display, Copy button\n\nconst response = await fetch('/data/sample-config.json');\nconst config = await response.json();\n\n// Return a plain object - automatically renders as a JSON viewer!\nreturn config;",
+      "description": "## JSON Viewer Example\n\nFetch config and display with Monaco editor (collapsible tree view with copy support).",
+      "showDescription": true,
+      "order": 2
+    },
+    {
+      "id": "cell-api-4",
+      "type": "code",
+      "name": "products",
+      "content": "// Data Table - Inline Data\n// You can also create data tables with inline data arrays\n// This becomes @products - can be referenced from ANY notebook!\n\nconst products = [\n  { id: 1, name: \"Laptop Pro\", category: \"Electronics\", price: 1299.99, stock: 45, rating: 4.8 },\n  { id: 2, name: \"Wireless Mouse\", category: \"Electronics\", price: 29.99, stock: 150, rating: 4.5 },\n  { id: 3, name: \"Standing Desk\", category: \"Furniture\", price: 549.00, stock: 23, rating: 4.7 },\n  { id: 4, name: \"Monitor 27 inch\", category: \"Electronics\", price: 399.99, stock: 67, rating: 4.6 },\n  { id: 5, name: \"Ergonomic Chair\", category: \"Furniture\", price: 349.00, stock: 34, rating: 4.4 },\n  { id: 6, name: \"Keyboard Mechanical\", category: \"Electronics\", price: 149.99, stock: 89, rating: 4.9 },\n  { id: 7, name: \"Webcam HD\", category: \"Electronics\", price: 79.99, stock: 112, rating: 4.3 },\n  { id: 8, name: \"Desk Lamp\", category: \"Furniture\", price: 45.00, stock: 78, rating: 4.2 },\n  { id: 9, name: \"USB Hub\", category: \"Electronics\", price: 34.99, stock: 200, rating: 4.1 },\n  { id: 10, name: \"Bookshelf\", category: \"Furniture\", price: 129.00, stock: 15, rating: 4.5 }\n];\n\n// Try searching for \"Electronics\" or sorting by price!\nreturn products;",
+      "description": "## Inline Data Tables\n\nCreate tables directly from inline arrays without fetching. This cell is named `products` so it becomes `@products` globally.",
+      "showDescription": true,
+      "order": 3
+    },
+    {
+      "id": "cell-api-5",
+      "type": "code",
+      "content": "// Fetch Countries from REST Countries API\n// Real country data with population, area, currencies\n\nconst response = await fetch('https://restcountries.com/v3.1/all?fields=name,capital,population,area,region,subregion,currencies,flags');\nconst countries = await response.json();\n\n// Transform for table display\nconst tableData = countries\n  .filter(c => c.capital && c.population > 0)\n  .map(c => ({\n    name: c.name.common,\n    capital: c.capital?.[0] || 'N/A',\n    region: c.region,\n    subregion: c.subregion || 'N/A',\n    population: c.population.toLocaleString(),\n    area: c.area ? c.area.toLocaleString() + ' km²' : 'N/A'\n  }))\n  .sort((a, b) => a.name.localeCompare(b.name));\n\n// 250 countries - try searching for \"Europe\" or sorting by population!\nreturn tableData;",
+      "description": "## Countries API\n\n250 real countries from the REST Countries API with flags and details.",
+      "showDescription": true,
+      "order": 4
+    },
+    {
+      "id": "cell-api-6",
+      "type": "code",
+      "content": "// Fetch Posts from JSONPlaceholder API\n// A free fake REST API for testing - returns 100 posts\n\nconst response = await fetch('https://jsonplaceholder.typicode.com/posts');\nconst posts = await response.json();\n\n// Returns array of objects → automatically renders as data table!\n// Try: Search for \"qui\", sort by userId, or toggle to JSON view\nreturn posts;",
+      "description": "## JSONPlaceholder API\n\n100 posts from a mock REST API — great for testing and prototyping.",
+      "showDescription": true,
+      "order": 5
+    },
+    {
+      "id": "cell-api-7",
+      "type": "code",
+      "content": "// Penguins Scatterplot - Fetches real data\nconst response = await fetch('https://static.observableusercontent.com/files/78466fd621db89a8708d6af36834c45c977f3f95c44f91a380bf7c985f03db2d03849aef300f8caa2bce9605f5229fe9813ed4f168c75f9b0abb4e960400faf0');\nconst text = await response.text();\n\nconst penguins = text.split('\\n')\n  .slice(1)\n  .map(line => {\n    const [species, island, bill_length, bill_depth, flipper_length, body_mass, sex] = line.split(',');\n    return {\n      species,\n      island,\n      bill_depth: parseFloat(bill_depth),\n      bill_length: parseFloat(bill_length),\n      flipper_length_mm: parseFloat(flipper_length),\n      body_mass_g: parseFloat(body_mass),\n      sex\n    };\n  })\n  .filter(d => !isNaN(d.body_mass_g) && !isNaN(d.flipper_length_mm));\n\nreturn Plot.plot({\n  color: { legend: true },\n  marks: [\n    Plot.dot(penguins, {\n      x: \"body_mass_g\",\n      y: \"flipper_length_mm\",\n      fill: \"species\",\n      channels: { island: \"island\", sex: \"sex\" },\n      tip: true\n    })\n  ],\n  grid: true,\n  height: 500,\n  width: 700,\n  x: { label: \"Body Mass (g)\" },\n  y: { label: \"Flipper Length (mm)\" }\n});",
+      "description": "## Visualizing Fetched Data\n\nCombine fetching with Observable Plot to create data-driven visualizations.",
+      "showDescription": true,
+      "order": 6
+    }
+  ]
+}

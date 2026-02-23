@@ -1,0 +1,10 @@
+{
+  "id": "pyodideDemo",
+  "name": "Python",
+  "icon": "lucide:code-2",
+  "description": "Run Python via Pyodide",
+  "type": "code",
+  "category": "Libraries",
+  "order": 73,
+  "code": "// Pyodide Demo - Python in the Browser\n// Run Python code using WebAssembly\nconst { loadPyodide } = await import('https://cdn.jsdelivr.net/pyodide/v0.26.3/full/pyodide.mjs');\n\nconst pyodide = await loadPyodide();\nawait pyodide.loadPackage(['numpy']);\n\nconst result = pyodide.runPython(`\nimport numpy as np\n\n# Generate some statistics\nx = np.random.randn(1000)\nstats = {\n    'mean': float(x.mean()),\n    'std': float(x.std()),\n    'min': float(x.min()),\n    'max': float(x.max())\n}\n\nf\"Mean: {stats['mean']:.4f}, Std: {stats['std']:.4f}, Range: [{stats['min']:.2f}, {stats['max']:.2f}]\"\n`);\n\nreturn htl.html`<div class=\"p-4 bg-blue-50 rounded\">\n  <h3 class=\"font-bold\">Python Result:</h3>\n  <pre>${result}</pre>\n</div>`;"
+}

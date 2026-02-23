@@ -1,0 +1,758 @@
+import { Hono } from "hono";
+import "@std/dotenv/load";
+import {
+  createProvider,
+  parseTemplateResponse,
+  VISUALIZATION_SYSTEM_PROMPT,
+  type ChatMessage,
+} from "./src/inference.ts";
+import { FetchCache } from "./src/cache/mod.ts";
+import { TaskQueue } from "./src/queue/mod.ts";
+
+const app = new Hono();
+
+// Initialize cache and queue systems
+const fetchCache = new FetchCache({
+  maxSize: 50 * 1024 * 1024, // 50MB
+  maxEntries: 1000,
+  defaultTtl: 5 * 60 * 1000, // 5 minutes
+});
+
+const taskQueue = new TaskQueue({
+  globalConcurrency: 5,
+  perDomainConcurrency: 2,
+  inferenceConcurrency: 2,
+  maxConcurrentTasks: 10,
+});
+
+console.log("[Cache] Initialized with 50MB max size");
+console.log("[Queue] Initialized with concurrency limits");
+
+// Path to pre-built frontend HTML
+const indexHtmlPath = new URL("./frontend/index.html", import.meta.url).pathname;
+
+// API: Fetch proxy - allows browser to fetch any URL without CORS issues
+// Now with caching and in-flight deduplication
+app.post("/api/fetch", async (c) => {
+  const { url, options, binary, skipCache, forceRefresh } = await c.req.json();
+
+  if (!url) {
+    return c.json({ error: "URL required" }, 400);
+  }
+
+  try {
+    const result = await fetchCache.fetch(url, options, {
+      binary,
+      skipCache,
+      forceRefresh,
+    });
+
+    console.log(
+      "[Fetch Proxy]",
+      options?.method || "GET",
+      url,
+      result.fromCache ? "(cached)" : "(fetched)"
+    );
+
+    return c.json({
+      success: true,
+      data: result.data,
+      contentType: result.contentType,
+      fromCache: result.fromCache,
+    });
+  } catch (error) {
+    console.error("[Fetch Proxy] Error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
+// API: Cache management endpoints
+app.get("/api/cache/stats", (c) => {
+  return c.json(fetchCache.stats());
+});
+
+app.post("/api/cache/clear", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const { pattern } = body;
+
+  if (pattern) {
+    const cleared = fetchCache.invalidate(pattern);
+    console.log(`[Cache] Invalidated ${cleared} entries matching: ${pattern}`);
+    return c.json({ success: true, cleared, pattern });
+  }
+
+  const cleared = fetchCache.clear();
+  console.log(`[Cache] Cleared all ${cleared} entries`);
+  return c.json({ success: true, cleared });
+});
+
+// API: Queue management endpoints
+app.get("/api/queue/stats", (c) => {
+  return c.json(taskQueue.stats());
+});
+
+// API: Execute server-side code in isolated Deno subprocess (kept for Python/advanced use)
+app.post("/api/execute", async (c) => {
+  const { code, context } = await c.req.json();
+
+  if (!code) {
+    return c.json({ error: "Code required" }, 400);
+  }
+
+  try {
+    // Wrap code to return JSON result
+    const wrappedCode = `
+const context = ${JSON.stringify(context || {})};
+const __result = await (async () => {
+${code}
+})();
+console.log(JSON.stringify({ success: true, result: __result }));
+`;
+
+    // Execute in isolated Deno subprocess with only network access
+    const command = new Deno.Command("deno", {
+      args: [
+        "eval",
+        "--allow-net",  // Allow fetch/network
+        "--no-prompt",  // Don't prompt for permissions
+        wrappedCode,
+      ],
+      stdout: "piped",
+      stderr: "piped",
+    });
+
+    const process = command.spawn();
+
+    // Set timeout (5 minutes for slow science APIs)
+    const timeoutId = setTimeout(() => {
+      try { process.kill(); } catch {}
+    }, 300000);
+
+    const { code: exitCode, stdout, stderr } = await process.output();
+    clearTimeout(timeoutId);
+
+    const output = new TextDecoder().decode(stdout);
+    const errors = new TextDecoder().decode(stderr);
+
+    if (exitCode !== 0) {
+      return c.json({
+        error: errors || "Execution failed",
+        exitCode
+      }, 400);
+    }
+
+    // Parse the JSON output
+    try {
+      const lines = output.trim().split('\n');
+      const lastLine = lines[lines.length - 1];
+      const result = JSON.parse(lastLine);
+      return c.json(result);
+    } catch {
+      // Return raw output if not JSON
+      return c.json({ success: true, result: output, raw: true });
+    }
+  } catch (error) {
+    console.error("Execute error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
+// API: Execute Python code via UV
+app.post("/api/python", async (c) => {
+  const { code, packages, context } = await c.req.json();
+
+  if (!code) {
+    return c.json({ error: "Code required" }, 400);
+  }
+
+  try {
+    // Create a temporary Python script
+    const tempDir = await Deno.makeTempDir();
+    const scriptPath = `${tempDir}/script.py`;
+
+    // Wrap code to output JSON result
+    const wrappedCode = `
+import json
+import sys
+
+# Inject context as globals
+context = ${JSON.stringify(context || {})}
+
+# User code
+${code}
+
+# If there's a result variable, output it
+if 'result' in dir():
+    print("__RESULT_START__")
+    print(json.dumps(result, default=str))
+    print("__RESULT_END__")
+`;
+
+    await Deno.writeTextFile(scriptPath, wrappedCode);
+
+    // Install packages if specified
+    if (packages && packages.length > 0) {
+      console.log("[Python] Installing packages:", packages);
+      const uvAdd = new Deno.Command("uv", {
+        args: ["pip", "install", "--quiet", ...packages],
+        stdout: "piped",
+        stderr: "piped",
+      });
+      const addResult = await uvAdd.output();
+      if (addResult.code !== 0) {
+        const stderr = new TextDecoder().decode(addResult.stderr);
+        console.warn("[Python] Package install warning:", stderr);
+      }
+    }
+
+    // Run Python via UV
+    const command = new Deno.Command("uv", {
+      args: ["run", "python", scriptPath],
+      stdout: "piped",
+      stderr: "piped",
+      cwd: tempDir,
+    });
+
+    const process = command.spawn();
+
+    // Set timeout (5 minutes)
+    const timeoutId = setTimeout(() => {
+      try { process.kill(); } catch {}
+    }, 300000);
+
+    const { code: exitCode, stdout, stderr } = await process.output();
+    clearTimeout(timeoutId);
+
+    // Cleanup temp files
+    try {
+      await Deno.remove(tempDir, { recursive: true });
+    } catch {}
+
+    const output = new TextDecoder().decode(stdout);
+    const errors = new TextDecoder().decode(stderr);
+
+    if (exitCode !== 0) {
+      return c.json({
+        error: errors || "Python execution failed",
+        exitCode,
+        output
+      }, 400);
+    }
+
+    // Extract result from output
+    const resultMatch = output.match(/__RESULT_START__\n([\s\S]*?)\n__RESULT_END__/);
+    if (resultMatch) {
+      try {
+        const result = JSON.parse(resultMatch[1]);
+        return c.json({ success: true, result });
+      } catch {
+        return c.json({ success: true, result: resultMatch[1], raw: true });
+      }
+    }
+
+    // Return raw output if no result marker
+    return c.json({ success: true, result: output || "No output", raw: true, stderr: errors });
+  } catch (error) {
+    console.error("Python execute error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
+// API: Chat endpoint for AI cell generation
+app.post("/api/chat", async (c) => {
+  const { message, cells } = await c.req.json();
+
+  if (!message) {
+    return c.json({ error: "Message required" }, 400);
+  }
+
+  try {
+    const provider = createProvider();
+
+    // Build context from existing cells
+    let cellContext = "";
+    if (cells && cells.length > 0) {
+      cellContext = "\n\nExisting notebook cells:\n" + cells
+        .filter((cell: { type: string }) => cell.type === "code")
+        .map((cell: { id: string; content: string }, i: number) => `Cell ${i + 1} (${cell.id}):\n${cell.content}`)
+        .join("\n\n");
+    }
+
+    const messages: ChatMessage[] = [
+      { role: "system", content: VISUALIZATION_SYSTEM_PROMPT + cellContext },
+      { role: "user", content: message },
+    ];
+
+    const response = await provider.chat(messages);
+    const { template, templateName } = parseTemplateResponse(response.content);
+
+    return c.json({
+      content: response.content,
+      template,
+      templateName,
+      model: response.model,
+    });
+  } catch (error) {
+    console.error("Chat error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
+// Types for notebook scanning
+interface NotebookCell {
+  id: string;
+  type: 'markdown' | 'code' | 'python';
+  content: string;
+  order: number;
+  description?: string;
+  showDescription?: boolean;
+}
+
+interface NotebookFile {
+  name: string;
+  order?: number;
+  autoRun?: boolean;
+  cells: NotebookCell[];
+}
+
+interface FolderMeta {
+  name: string;
+  icon?: string;
+  order?: number;
+}
+
+interface NotebookTree {
+  folders: Array<{ id: number; name: string; parentId: number | null; order: number }>;
+  items: Array<{ id: number; name: string; folderId: number | null; order: number; type?: 'notebook' | 'page'; source?: 'filesystem' }>;
+  notebooks: Record<number, { cells: NotebookCell[]; metadata: { createdAt: string; autoRun?: boolean } }>;
+  pages: Record<number, { html: string; metadata: { createdAt: string } }>;
+  nextItemId: number;
+  nextFolderId: number;
+}
+
+// Scan notebooks directory and return tree structure
+async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
+  let itemId = 1;
+  let folderId = 1;
+  const result: NotebookTree = {
+    folders: [],
+    items: [],
+    notebooks: {},
+    pages: {},
+    nextItemId: 1,
+    nextFolderId: 1
+  };
+
+  async function scanDir(dirPath: string, parentFolderId: number | null, depth: number = 0): Promise<void> {
+    // Read folder metadata if exists
+    let folderMeta: FolderMeta | null = null;
+    try {
+      const metaPath = `${dirPath}/_folder.json`;
+      const metaContent = await Deno.readTextFile(metaPath);
+      folderMeta = JSON.parse(metaContent);
+    } catch {
+      // No metadata file, derive from folder name
+    }
+
+    // List directory entries
+    const entries: Deno.DirEntry[] = [];
+    try {
+      for await (const entry of Deno.readDir(dirPath)) {
+        entries.push(entry);
+      }
+    } catch (error) {
+      console.error(`Failed to read directory ${dirPath}:`, error);
+      return;
+    }
+
+    // Sort entries by name for consistent ordering
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+
+    let itemOrder = 0;
+
+    for (const entry of entries) {
+      const entryPath = `${dirPath}/${entry.name}`;
+
+      if (entry.isDirectory && !entry.name.startsWith('_') && !entry.name.startsWith('.')) {
+        // Create folder entry
+        const currentFolderId = folderId++;
+
+        // Try to read subfolder metadata
+        let subFolderMeta: FolderMeta | null = null;
+        try {
+          const subMetaPath = `${entryPath}/_folder.json`;
+          const subMetaContent = await Deno.readTextFile(subMetaPath);
+          subFolderMeta = JSON.parse(subMetaContent);
+        } catch {
+          // No metadata, derive from folder name
+        }
+
+        const folderName = subFolderMeta?.name || entry.name.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+        result.folders.push({
+          id: currentFolderId,
+          name: subFolderMeta?.icon ? `${subFolderMeta.icon} ${folderName}` : folderName,
+          parentId: parentFolderId,
+          order: subFolderMeta?.order ?? itemOrder++
+        });
+
+        // Recurse into subdirectory
+        await scanDir(entryPath, currentFolderId, depth + 1);
+
+      } else if (entry.isFile && entry.name.endsWith('.notebook.json')) {
+        // Parse notebook file
+        try {
+          const content = await Deno.readTextFile(entryPath);
+          const notebook: NotebookFile = JSON.parse(content);
+          const currentItemId = itemId++;
+
+          result.items.push({
+            id: currentItemId,
+            name: notebook.name,
+            folderId: parentFolderId,
+            order: notebook.order ?? itemOrder++,
+            type: 'notebook',
+            source: 'filesystem'
+          });
+
+          result.notebooks[currentItemId] = {
+            cells: notebook.cells,
+            metadata: {
+              createdAt: new Date().toISOString(),
+              autoRun: notebook.autoRun ?? true
+            }
+          };
+        } catch (error) {
+          console.error(`Failed to parse notebook ${entryPath}:`, error);
+        }
+
+      } else if (entry.isFile && entry.name.endsWith('.page.html')) {
+        // Parse page file
+        try {
+          const html = await Deno.readTextFile(entryPath);
+          const currentItemId = itemId++;
+
+          // Derive name from filename: pulsar-signals.page.html → Pulsar Signals
+          const baseName = entry.name.replace('.page.html', '');
+          const displayName = baseName.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+          result.items.push({
+            id: currentItemId,
+            name: `📄 ${displayName}`,
+            folderId: parentFolderId,
+            order: itemOrder++,
+            type: 'page',
+            source: 'filesystem'
+          });
+
+          result.pages[currentItemId] = {
+            html,
+            metadata: {
+              createdAt: new Date().toISOString()
+            }
+          };
+        } catch (error) {
+          console.error(`Failed to read page ${entryPath}:`, error);
+        }
+      }
+    }
+  }
+
+  await scanDir(basePath, null);
+
+  result.nextItemId = itemId;
+  result.nextFolderId = folderId;
+
+  return result;
+}
+
+// API: List notebooks from filesystem
+app.get("/api/notebooks", async (c) => {
+  try {
+    const notebooksDir = new URL("./notebooks", import.meta.url).pathname;
+
+    // Check if notebooks directory exists
+    try {
+      await Deno.stat(notebooksDir);
+    } catch {
+      // Directory doesn't exist, return empty tree
+      return c.json({
+        folders: [],
+        items: [],
+        notebooks: {},
+        pages: {},
+        nextItemId: 1,
+        nextFolderId: 1
+      });
+    }
+
+    const tree = await scanNotebooksDir(notebooksDir);
+    console.log(`[Notebooks API] Loaded ${tree.items.length} items from filesystem`);
+    return c.json(tree);
+  } catch (error) {
+    console.error("Notebooks API error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
+// Types for examples
+interface ExampleFile {
+  id: string;
+  name: string;
+  icon: string;
+  description: string;
+  type: string;
+  category?: string;
+  order?: number;
+  code: string;
+}
+
+// Scan examples directory and return list
+async function scanExamplesDir(basePath: string): Promise<ExampleFile[]> {
+  const examples: ExampleFile[] = [];
+
+  try {
+    for await (const entry of Deno.readDir(basePath)) {
+      if (entry.isFile && entry.name.endsWith('.example.json')) {
+        try {
+          const content = await Deno.readTextFile(`${basePath}/${entry.name}`);
+          const example: ExampleFile = JSON.parse(content);
+          examples.push(example);
+        } catch (error) {
+          console.error(`Failed to parse example ${entry.name}:`, error);
+        }
+      }
+    }
+  } catch (error) {
+    console.error(`Failed to read examples directory:`, error);
+  }
+
+  // Sort by order, then by name
+  examples.sort((a, b) => {
+    if ((a.order ?? 999) !== (b.order ?? 999)) {
+      return (a.order ?? 999) - (b.order ?? 999);
+    }
+    return a.name.localeCompare(b.name);
+  });
+
+  return examples;
+}
+
+// API: List examples from filesystem
+app.get("/api/examples", async (c) => {
+  try {
+    const examplesDir = new URL("./examples", import.meta.url).pathname;
+
+    // Check if examples directory exists
+    try {
+      await Deno.stat(examplesDir);
+    } catch {
+      // Directory doesn't exist, return empty array
+      return c.json([]);
+    }
+
+    const examples = await scanExamplesDir(examplesDir);
+    console.log(`[Examples API] Loaded ${examples.length} examples from filesystem`);
+    return c.json(examples);
+  } catch (error) {
+    console.error("Examples API error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
+// ========== Export API Endpoints ==========
+
+// Export cell as image
+app.post("/api/export/cell-image", async (c) => {
+  const { notebook, cellId, format = "png", width = 800 } = await c.req.json();
+
+  if (!notebook || !cellId) {
+    return c.json({ error: "Notebook and cellId required" }, 400);
+  }
+
+  try {
+    // Dynamic import to avoid loading heavy dependencies unless needed
+    const { exportCellAsImage } = await import("./src/export/mod.ts");
+
+    const result = await exportCellAsImage(notebook, cellId, {
+      format,
+      width,
+      includeTitle: true,
+      includeCaption: true,
+    });
+
+    // Return as base64
+    const base64 = btoa(String.fromCharCode(...result.data));
+    return c.json({
+      success: true,
+      data: base64,
+      mimeType: result.mimeType,
+      filename: result.filename,
+    });
+  } catch (error) {
+    console.error("Export cell image error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
+// Export notebook as PDF
+app.post("/api/export/pdf", async (c) => {
+  const { notebook, options = {} } = await c.req.json();
+
+  if (!notebook) {
+    return c.json({ error: "Notebook required" }, 400);
+  }
+
+  try {
+    const { capturePageAsPdf, closeBrowser } = await import("./src/export/mod.ts");
+
+    // Generate page HTML
+    const pageHtml = generateNotebookPageHtml(notebook);
+
+    const pdf = await capturePageAsPdf(pageHtml, options);
+    await closeBrowser();
+
+    // Return as base64
+    const base64 = btoa(String.fromCharCode(...pdf));
+    return c.json({
+      success: true,
+      data: base64,
+      mimeType: "application/pdf",
+      filename: `${notebook.name || "notebook"}.pdf`,
+    });
+  } catch (error) {
+    console.error("Export PDF error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
+// Helper function to generate page HTML for PDF export
+function generateNotebookPageHtml(notebook: { name: string; cells: Array<{ id: string; type: string; content: string; description?: string; showDescription?: boolean; visibility?: string }> }): string {
+  const visibleCells = notebook.cells.filter(c => c.visibility !== "deactivated");
+
+  const cellsHtml = visibleCells.map(cell => {
+    if (cell.type === "markdown") {
+      return `<div class="markdown-content">${cell.content}</div>`;
+    }
+    if (cell.type === "python") {
+      return `<pre class="python-placeholder">${escapeHtml(cell.content)}</pre>`;
+    }
+
+    const cellId = "cell_" + cell.id.replace(/-/g, "_");
+    const escapedContent = cell.content.replace(/<\/script>/gi, "<\\/script>");
+
+    let html = "";
+    if (cell.description && cell.showDescription !== false) {
+      html += `<div class="cell-description markdown-content">${cell.description}</div>\n`;
+    }
+
+    html += `<div id="output-${cell.id}" class="cell-output" data-cell-id="${cell.id}"></div>
+<script type="module">
+await window.celineReady;
+celine.cell("${cellId}", async () => {
+${escapedContent}
+}, document.getElementById("output-${cell.id}"));
+</script>`;
+
+    return html;
+  }).join("\n\n");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(notebook.name)}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://esm.sh/jsr/@celine/celine@4.1.0/cell.css" />
+  <script>
+    window.celineReady = new Promise(resolve => {
+      window._celineResolve = resolve;
+    });
+  </script>
+  <script type="module">
+    import { CelineModule } from 'https://esm.sh/jsr/@celine/celine@4.1.0';
+    import * as htl from 'https://esm.run/htl@0.3.1';
+    import * as Plot from 'https://esm.run/@observablehq/plot@0.6.16';
+    import * as Inputs from 'https://esm.run/@observablehq/inputs@0.12.0';
+    import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
+    window.htl = htl;
+    window.Plot = Plot;
+    window.Inputs = Inputs;
+    window.d3 = d3;
+    window.celine = CelineModule.usingNewObservableRuntimeAndModule(document);
+    window._celineResolve();
+  </script>
+  <style>
+    @media print { body { max-width: none; margin: 0; padding: 2cm; } }
+    body { max-width: 65ch; margin: 3rem auto; padding: 0 1rem; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; color: #1f2937; }
+    h1, h2, h3 { color: #111827; font-weight: 600; line-height: 1.25; }
+    h1 { font-size: 2.25em; margin-top: 0; margin-bottom: 0.889em; }
+    svg { max-width: 100%; height: auto; }
+    .cell-description { background: #f9fafb; border-left: 3px solid #d1d5db; padding: 0.75rem 1rem; margin: 1rem 0; border-radius: 0.25rem; }
+    .python-placeholder { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 0.5rem; padding: 1rem; margin: 1rem 0; font-family: monospace; font-size: 0.875rem; color: #92400e; }
+  </style>
+</head>
+<body>
+<h1>${escapeHtml(notebook.name)}</h1>
+${cellsHtml}
+</body>
+</html>`;
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// Serve data files from /data folder
+app.get("/data/:filename", async (c) => {
+  const filename = c.req.param("filename");
+  // Security: only allow .json and .csv files, no path traversal
+  const isJson = filename.endsWith(".json");
+  const isCsv = filename.endsWith(".csv");
+  if ((!isJson && !isCsv) || filename.includes("..") || filename.includes("/")) {
+    return c.json({ error: "Invalid filename" }, 400);
+  }
+
+  try {
+    const dataPath = new URL(`./data/${filename}`, import.meta.url).pathname;
+    const content = await Deno.readTextFile(dataPath);
+
+    if (isCsv) {
+      // Return CSV as plain text with appropriate content type
+      return new Response(content, {
+        headers: { "Content-Type": "text/csv" }
+      });
+    }
+
+    return c.json(JSON.parse(content));
+  } catch (error) {
+    console.error("Data file error:", error);
+    return c.json({ error: "Data file not found" }, 404);
+  }
+});
+
+// Main page - serve frontend HTML (read on each request so rebuilds are picked up immediately)
+app.get("/*", async (c) => {
+  try {
+    const indexHtml = await Deno.readTextFile(indexHtmlPath);
+    return c.html(indexHtml);
+  } catch (error) {
+    console.error("Failed to read frontend/index.html:", error);
+    return c.text("Frontend build missing. Run: deno task build:html", 500);
+  }
+});
+
+// Start server
+const port = parseInt(Deno.env.get("PORT") || "8030");
+
+if (!Deno.env.get("DENO_DEPLOYMENT_ID") && !Deno.env.get("valtown")) {
+  console.log(`Celine Notebook running at http://localhost:${port}`);
+  Deno.serve({ port }, app.fetch);
+}
+
+export default Deno.env.get("valtown") ? app.fetch : app;

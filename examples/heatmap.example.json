@@ -1,0 +1,10 @@
+{
+  "id": "heatmap",
+  "name": "Heatmap",
+  "icon": "lucide:grid-3x3",
+  "description": "Seattle weather heatmap",
+  "type": "code",
+  "category": "Basic Charts",
+  "order": 1,
+  "code": "// Seattle Weather Heatmap\nconst months = [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", \"Nov\", \"Dec\"];\nconst data = [];\nconst avgTemps = [42, 45, 49, 53, 59, 64, 69, 70, 64, 55, 46, 41];\n\nfor (let m = 0; m < 12; m++) {\n  for (let d = 1; d <= 28; d++) {\n    data.push({\n      month: months[m],\n      day: d,\n      temp: avgTemps[m] + (Math.random() - 0.5) * 15\n    });\n  }\n}\n\nreturn Plot.plot({\n  width: 700,\n  height: 300,\n  margin: 40,\n  x: { label: \"Day of Month\", domain: Array.from({length: 28}, (_, i) => i + 1) },\n  y: { label: null, domain: months },\n  color: { scheme: \"YlOrRd\", legend: true, label: \"Temperature\" },\n  marks: [\n    Plot.cell(data, { x: \"day\", y: \"month\", fill: \"temp\", inset: 0.5 })\n  ]\n});"
+}

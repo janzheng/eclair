@@ -1,0 +1,329 @@
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Celine Notebook</title>
+
+  <!-- Celine/Observable dependencies -->
+  <link rel="stylesheet" href="https://esm.sh/jsr/@celine/celine@4.1.0/cell.css" />
+  <script type="module">
+    import { CelineModule } from 'https://esm.sh/jsr/@celine/celine@4.1.0';
+    import * as htl from 'https://esm.run/htl@0.3.1';
+    import * as Plot from 'https://esm.run/@observablehq/plot@0.6.16';
+    import * as Inputs from 'https://esm.run/@observablehq/inputs@0.12.0';
+    import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
+
+    window.htl = htl;
+    window.Plot = Plot;
+    window.Inputs = Inputs;
+    window.d3 = d3;
+    window.CelineModule = CelineModule;
+
+    // Server-side fetch proxy - bypasses CORS with caching support
+    // Options:
+    //   skipCache: boolean - bypass cache, always fetch fresh
+    //   forceRefresh: boolean - fetch fresh and update cache
+    //   binary: boolean - return as base64 binary data
+    window.serverFetch = async (url, options = {}, cacheOptions = {}) => {
+      const { skipCache, forceRefresh, binary } = cacheOptions;
+      const response = await fetch('/api/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, options, skipCache, forceRefresh, binary })
+      });
+      const result = await response.json();
+      if (result.error) throw new Error(result.error);
+
+      // Log cache status in dev mode
+      if (result.fromCache !== undefined) {
+        console.log('[Fetch]', url, result.fromCache ? '(cached)' : '(fresh)');
+      }
+
+      return result.data;
+    };
+
+    // Utility to clear server-side cache
+    window.clearFetchCache = async (pattern) => {
+      const response = await fetch('/api/cache/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pattern })
+      });
+      return response.json();
+    };
+
+    // Utility to get server-side cache stats
+    window.getFetchCacheStats = async () => {
+      const response = await fetch('/api/cache/stats');
+      return response.json();
+    };
+
+    // Override fetch to automatically proxy external URLs through server
+    // BUT skip CDNs and WASM files that need real Response objects
+    const originalFetch = window.fetch;
+    window.fetch = async (url, options = {}) => {
+      const urlStr = url.toString();
+
+      // Proxy external URLs through server to avoid CORS
+      if (urlStr.startsWith('http://') || urlStr.startsWith('https://')) {
+        // Skip our own API calls
+        if (urlStr.includes('/api/')) {
+          return originalFetch(url, options);
+        }
+
+        // Skip CDNs - they have proper CORS and need real Response for WASM/modules
+        const cdnHosts = [
+          'cdn.jsdelivr.net',
+          'esm.sh',
+          'esm.run',
+          'unpkg.com',
+          'cdnjs.cloudflare.com',
+          'ga.jspm.io',
+          'cdn.skypack.dev',
+          'webr.r-wasm.org',
+          'pyodide',
+          'penrose.cs.cmu.edu'
+        ];
+        if (cdnHosts.some(host => urlStr.includes(host))) {
+          return originalFetch(url, options);
+        }
+
+        // Skip file types that need real Response (WASM, JS modules, etc.)
+        const skipExtensions = ['.wasm', '.mjs', '.js', '.ts', '.css', '.zip'];
+        if (skipExtensions.some(ext => urlStr.toLowerCase().includes(ext))) {
+          return originalFetch(url, options);
+        }
+
+        console.log('[Fetch] Proxying through server:', urlStr);
+        return {
+          ok: true,
+          json: async () => {
+            const data = await window.serverFetch(urlStr, options);
+            return typeof data === 'string' ? JSON.parse(data) : data;
+          },
+          text: async () => {
+            const data = await window.serverFetch(urlStr, options);
+            return typeof data === 'string' ? data : JSON.stringify(data);
+          }
+        };
+      }
+      return originalFetch(url, options);
+    };
+
+    // Create celineReady promise that page scripts can await
+    // This gets resolved after celine is initialized
+    window.celineReady = new Promise(resolve => {
+      window._celineResolve = resolve;
+    });
+
+    // Initialize global celine instance
+    window.initCeline = () => {
+      // Create new promise for each init (important for page preview refreshes)
+      window.celineReady = new Promise(resolve => {
+        window._celineResolve = resolve;
+      });
+
+      if (window.celine?.runtime) {
+        window.celine.runtime.dispose();
+      }
+      window.celine = CelineModule.usingNewObservableRuntimeAndModule(document);
+
+      // Resolve celineReady now that celine is initialized
+      if (window._celineResolve) {
+        window._celineResolve();
+      }
+    };
+    window.initCeline();
+
+    // Custom SQLite client that properly configures sql.js WASM path
+    // The default Observable stdlib SQLiteDatabaseClient fails to load WASM from CDN
+    window.SQLiteClient = {
+      async open(source) {
+        // Use esm.sh for proper ES module import of sql.js
+        const initSqlJs = (await import('https://esm.sh/sql.js@1.10.2')).default;
+        const SQL = await initSqlJs({
+          // Point to the WASM file on jsdelivr CDN
+          locateFile: file => `https://cdn.jsdelivr.net/npm/sql.js@1.10.2/dist/${file}`
+        });
+
+        // Fetch the database file as binary via proxy
+        let buffer;
+        if (typeof source === 'string') {
+          console.log('[SQLite] Fetching database:', source);
+          const response = await fetch('/api/fetch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: source, binary: true })
+          });
+          const result = await response.json();
+          if (result.error) throw new Error(result.error);
+
+          // Decode base64 to Uint8Array
+          const binaryString = atob(result.data);
+          buffer = new Uint8Array(binaryString.length);
+          for (let i = 0; i < binaryString.length; i++) {
+            buffer[i] = binaryString.charCodeAt(i);
+          }
+          console.log('[SQLite] Database loaded, size:', buffer.length);
+        } else if (source instanceof ArrayBuffer) {
+          buffer = new Uint8Array(source);
+        } else if (source instanceof Uint8Array) {
+          buffer = source;
+        }
+
+        const db = new SQL.Database(buffer);
+
+        return {
+          db,
+          sql(strings, ...values) {
+            const query = strings.reduce((acc, str, i) => acc + str + (values[i] !== undefined ? '?' : ''), '');
+            const params = values.filter(v => v !== undefined);
+
+            try {
+              const stmt = db.prepare(query);
+              stmt.bind(params);
+              const results = [];
+              const columns = stmt.getColumnNames();
+
+              while (stmt.step()) {
+                const row = stmt.get();
+                const obj = {};
+                columns.forEach((col, i) => obj[col] = row[i]);
+                results.push(obj);
+              }
+              stmt.free();
+
+              // Add columns property for compatibility
+              results.columns = columns;
+              return results;
+            } catch (e) {
+              console.error('SQL Error:', e);
+              throw e;
+            }
+          },
+          close() {
+            db.close();
+          }
+        };
+      }
+    };
+  </script>
+
+  <!-- Markdown rendering -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <!-- Iconify -->
+  <script src="https://code.iconify.design/3/3.1.1/iconify.min.js"></script>
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Alpine.js Plugins -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.x.x/dist/cdn.min.js"></script>
+
+  <!-- Alpine.js -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+
+  <!-- html2canvas for capturing DOM elements as images -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+  <!-- Monaco Editor (for JSON viewer) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
+  <script>
+    // Configure Monaco loader
+    require.config({
+      paths: {
+        'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs'
+      }
+    });
+
+    // Note: Monaco will show worker warnings in console but they're harmless
+    // The editor works fine without workers - just no IntelliSense/autocomplete
+
+    // Monaco loading state
+    window.monacoLoading = false;
+    window.monacoReady = false;
+    window.monacoCallbacks = [];
+
+    // Promise that resolves when Monaco is fully loaded
+    window.monacoReadyPromise = new Promise((resolve) => {
+      window._monacoReadyResolve = resolve;
+    });
+
+    // Function to ensure Monaco is loaded
+    window.ensureMonacoLoaded = function(callback) {
+      if (window.monacoReady && window.monaco) {
+        callback();
+        return;
+      }
+
+      window.monacoCallbacks.push(callback);
+
+      if (window.monacoLoading) return;
+
+      window.monacoLoading = true;
+      console.log('[Monaco] Starting to load...');
+      require(['vs/editor/editor.main'], function() {
+        console.log('[Monaco] Loaded successfully');
+        window.monacoReady = true;
+        window.monacoLoading = false;
+
+        // Define light theme for JSON
+        monaco.editor.defineTheme('json-light', {
+          base: 'vs',
+          inherit: true,
+          rules: [],
+          colors: {
+            'editor.background': '#f9fafb',
+            'editor.lineHighlightBackground': '#f3f4f6'
+          }
+        });
+
+        // Define theme for code cells
+        monaco.editor.defineTheme('cell-light', {
+          base: 'vs',
+          inherit: true,
+          rules: [],
+          colors: {
+            'editor.background': '#ffffff',
+            'editor.lineHighlightBackground': '#fffbeb'
+          }
+        });
+
+        // Disable JavaScript/TypeScript validation (we use @ syntax for variables which triggers decorator errors)
+        // Must configure both JS and TS defaults since Monaco uses TypeScript service for JavaScript
+        monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
+          noSemanticValidation: true,
+          noSyntaxValidation: true
+        });
+        monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
+          noSemanticValidation: true,
+          noSyntaxValidation: true
+        });
+
+        // Also set compiler options to allow decorators (belt and suspenders)
+        monaco.languages.typescript.javascriptDefaults.setCompilerOptions({
+          target: monaco.languages.typescript.ScriptTarget.ESNext,
+          allowNonTsExtensions: true,
+          experimentalDecorators: true,
+          noLib: true,
+          allowJs: true
+        });
+
+        // Call all waiting callbacks
+        window.monacoCallbacks.forEach(cb => cb());
+        window.monacoCallbacks = [];
+
+        // Resolve the promise
+        if (window._monacoReadyResolve) {
+          window._monacoReadyResolve();
+        }
+      });
+    };
+
+    // PRELOAD Monaco immediately to avoid race conditions
+    // This ensures Monaco is ready before cells try to render
+    window.ensureMonacoLoaded(() => {
+      console.log('[Monaco] Preload complete');
+    });
+  </script>
+
