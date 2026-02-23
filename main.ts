@@ -323,9 +323,11 @@ interface FolderMeta {
 
 interface NotebookTree {
   folders: Array<{ id: number; name: string; parentId: number | null; order: number }>;
-  items: Array<{ id: number; name: string; folderId: number | null; order: number; type?: 'notebook' | 'page'; source?: 'filesystem' }>;
+  items: Array<{ id: number; name: string; folderId: number | null; order: number; type?: 'notebook' | 'page' | 'document' | 'slides'; source?: 'filesystem' }>;
   notebooks: Record<number, { cells: NotebookCell[]; metadata: { createdAt: string; autoRun?: boolean } }>;
   pages: Record<number, { html: string; metadata: { createdAt: string } }>;
+  documents: Record<number, { content: string; metadata: { createdAt: string } }>;
+  slides: Record<number, { html: string; metadata: { createdAt: string } }>;
   nextItemId: number;
   nextFolderId: number;
 }
@@ -339,6 +341,8 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
     items: [],
     notebooks: {},
     pages: {},
+    documents: {},
+    slides: {},
     nextItemId: 1,
     nextFolderId: 1
   };
@@ -454,6 +458,62 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
         } catch (error) {
           console.error(`Failed to read page ${entryPath}:`, error);
         }
+
+      } else if (entry.isFile && entry.name.endsWith('.doc.md')) {
+        // Parse document file (Markdown)
+        try {
+          const content = await Deno.readTextFile(entryPath);
+          const currentItemId = itemId++;
+
+          const baseName = entry.name.replace('.doc.md', '');
+          const displayName = baseName.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+          result.items.push({
+            id: currentItemId,
+            name: `📝 ${displayName}`,
+            folderId: parentFolderId,
+            order: itemOrder++,
+            type: 'document',
+            source: 'filesystem'
+          });
+
+          result.documents[currentItemId] = {
+            content,
+            metadata: {
+              createdAt: new Date().toISOString()
+            }
+          };
+        } catch (error) {
+          console.error(`Failed to read document ${entryPath}:`, error);
+        }
+
+      } else if (entry.isFile && entry.name.endsWith('.slides.html')) {
+        // Parse slides file
+        try {
+          const html = await Deno.readTextFile(entryPath);
+          const currentItemId = itemId++;
+
+          const baseName = entry.name.replace('.slides.html', '');
+          const displayName = baseName.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+          result.items.push({
+            id: currentItemId,
+            name: `📊 ${displayName}`,
+            folderId: parentFolderId,
+            order: itemOrder++,
+            type: 'slides',
+            source: 'filesystem'
+          });
+
+          result.slides[currentItemId] = {
+            html,
+            metadata: {
+              createdAt: new Date().toISOString()
+            }
+          };
+        } catch (error) {
+          console.error(`Failed to read slides ${entryPath}:`, error);
+        }
       }
     }
   }
@@ -481,6 +541,8 @@ app.get("/api/notebooks", async (c) => {
         items: [],
         notebooks: {},
         pages: {},
+        documents: {},
+        slides: {},
         nextItemId: 1,
         nextFolderId: 1
       });
