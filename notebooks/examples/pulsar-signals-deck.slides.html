@@ -1,0 +1,96 @@
+<section>
+  <h1>CP 1919 Pulsar Signal</h1>
+  <p>Radio astronomy data visualization</p>
+  <p style="font-size: 0.85em; color: #6b7280; margin-top: 2em;">
+    First pulsar discovered by Jocelyn Bell Burnell, 1967
+  </p>
+</section>
+
+<section>
+  <h2>What is a Pulsar?</h2>
+  <ul>
+    <li>Rapidly rotating <strong>neutron star</strong> formed after a supernova</li>
+    <li>Emits beams of electromagnetic radiation like a cosmic lighthouse</li>
+    <li>CP 1919 rotates once every <strong>1.337 seconds</strong></li>
+    <li>Each rotation produces a distinctive radio pulse</li>
+  </ul>
+</section>
+
+<section>
+  <h2>The Signal</h2>
+  <p>80 consecutive rotation periods stacked vertically — real radio telescope data.</p>
+  <script type="module" class="echo" contenteditable>
+await celineReady;
+celine.cell("pulsar_slide_chart", async () => {
+  const response = await fetch('/data/pulsar.csv');
+  const csvText = await response.text();
+  const rows = csvText.trim().split('\n');
+  const pulsarRaw = rows.map(row => row.split(',').map(Number));
+  const pulsar = pulsarRaw.flatMap((Y, z) =>
+    Y.map((y, x) => [x * 92 / 299, y, z])
+  );
+  const yMax = d3.max(pulsar, ([, y]) => y) / 16;
+  return Plot.plot({
+    height: 500,
+    marginTop: 20,
+    width: 600,
+    axis: null,
+    style: { background: '#111' },
+    x: { axis: 'bottom', label: 'Time (ms) \u2192', labelAnchor: 'right' },
+    y: { domain: [0, yMax] },
+    marks: [
+      Plot.lineY(pulsar, {
+        x: '0', y: '1', fy: '2',
+        fill: '#111', stroke: 'white', strokeWidth: 1
+      })
+    ]
+  });
+});
+  </script>
+  <div id="pulsar_slide_chart"></div>
+</section>
+
+<section data-layout="two-column">
+  <div class="col">
+    <h2>Ridgeline Technique</h2>
+    <ul>
+      <li><strong>X-axis</strong>: Time within one rotation (~92 ms)</li>
+      <li><strong>Y-axis</strong>: Signal amplitude (radio intensity)</li>
+      <li><strong>Z-axis</strong>: Rotation number (stacking via <code>fy</code>)</li>
+    </ul>
+    <p>Observable Plot's <code>fy</code> facet parameter stacks 80 signal traces vertically, creating a 3D-like effect.</p>
+  </div>
+  <div class="col">
+    <h2>Data Details</h2>
+    <ul>
+      <li>80 rotation periods captured</li>
+      <li>300 samples per rotation</li>
+      <li>~92 ms per rotation window</li>
+      <li>Source: Harold D. Craft, Jr.'s PhD thesis (1970)</li>
+    </ul>
+    <p>The central pulse spike varies slightly with each rotation due to interstellar scintillation.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Unknown Pleasures</h2>
+  <p>
+    This visualization became one of the most iconic album covers in music history when
+    <strong>Peter Saville</strong> used it for Joy Division's debut album
+    <em>Unknown Pleasures</em> (1979).
+  </p>
+  <p>
+    Saville found the image in the Cambridge Encyclopedia of Astronomy, inverted the colors,
+    and removed all labels &mdash; creating a stark, mysterious aesthetic that matched the band's sound.
+  </p>
+  <p style="color: #6b7280; font-size: 0.85em; margin-top: 1.5em;">
+    The image has since been reproduced on countless t-shirts and tattoos &mdash; often by people
+    unaware it represents actual scientific data from a spinning neutron star.
+  </p>
+</section>
+
+<section>
+  <h1>Thank You</h1>
+  <p>Data: Harold D. Craft, Jr. (1970)</p>
+  <p>Visualization: Observable Plot ridgeline technique</p>
+</section>

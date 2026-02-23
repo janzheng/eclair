@@ -162,6 +162,8 @@ const _monacoEditors = {};
 let _pageMonacoEditor = null;
 // Separate storage for the document editor Monaco instance
 let _documentMonacoEditor = null;
+// Separate storage for the slides editor Monaco instance
+let _slidesMonacoEditor = null;
 
 function notebookApp() {
   return {
@@ -178,6 +180,7 @@ function notebookApp() {
     notebooks: {},
     pages: {},  // Page storage: { [id]: { html: string, metadata: {} } }
     documents: {},  // Document storage: { [id]: { content: string, metadata: {} } }
+    slides: {},  // Slides storage: { [id]: { html: string, metadata: {} } }
     nextFolderId: 1,
     nextItemId: 1,
     activeNotebookId: null,  // Also used for pages (activeItemId would be more accurate)
@@ -224,6 +227,15 @@ function notebookApp() {
     _documentOriginalContent: null,
     _documentDecorationIds: [],
     _documentViewZoneIds: [],
+
+    // Current slides content (working copy)
+    slidesContent: '',
+    slidesPresentMode: false,
+    slidesCurrentSlide: 0,
+    slidesTotalSlides: 0,
+    slidesFullscreen: false,
+    slidesTheaterMode: false,
+    slidesSize: 'md', // sm, md, lg, xl
 
     // Editing state
     editingItemId: null,
@@ -430,9 +442,16 @@ function notebookApp() {
       if (!item) return null;
 
       const itemType = this.getItemType(item.id);
-      const storedSlug = itemType === 'page'
-        ? this.pages[item.id]?.metadata?.slug
-        : this.notebooks[item.id]?.metadata?.slug;
+      let storedSlug;
+      if (itemType === 'page') {
+        storedSlug = this.pages[item.id]?.metadata?.slug;
+      } else if (itemType === 'slides') {
+        storedSlug = this.slides[item.id]?.metadata?.slug;
+      } else if (itemType === 'document') {
+        storedSlug = this.documents[item.id]?.metadata?.slug;
+      } else {
+        storedSlug = this.notebooks[item.id]?.metadata?.slug;
+      }
       return storedSlug || this.getItemSlug(item);
     },
 
@@ -642,6 +661,7 @@ function notebookApp() {
           this.notebooks = data.notebooks || {};
           this.pages = data.pages || {};
           this.documents = data.documents || {};
+          this.slides = data.slides || {};
           this.nextFolderId = data.nextFolderId || 1;
           this.nextItemId = data.nextItemId || 1;
 
@@ -659,7 +679,7 @@ function notebookApp() {
               // Handle anchor scrolling after selection
               setTimeout(() => this.handleAnchor(), 300);
             });
-          } else if (data.activeNotebookId && (this.notebooks[data.activeNotebookId] || this.pages[data.activeNotebookId] || this.documents[data.activeNotebookId])) {
+          } else if (data.activeNotebookId && (this.notebooks[data.activeNotebookId] || this.pages[data.activeNotebookId] || this.documents[data.activeNotebookId] || this.slides[data.activeNotebookId])) {
             this.$nextTick(() => this.selectNotebook(data.activeNotebookId));
           } else if (this.items.length > 0) {
             // Select first item if active is invalid
@@ -695,6 +715,7 @@ function notebookApp() {
       this.items = JSON.parse(JSON.stringify(DEFAULT_NOTEBOOKS.items));
       this.notebooks = JSON.parse(JSON.stringify(DEFAULT_NOTEBOOKS.notebooks));
       this.pages = JSON.parse(JSON.stringify(DEFAULT_NOTEBOOKS.pages || {}));
+      this.slides = JSON.parse(JSON.stringify(DEFAULT_NOTEBOOKS.slides || {}));
       this.nextItemId = DEFAULT_NOTEBOOKS.nextItemId;
       this.nextFolderId = (DEFAULT_NOTEBOOKS.folders?.length || 0) + 1;
 
@@ -730,6 +751,8 @@ function notebookApp() {
         this.items = tree.items.map(item => ({ ...item, source: 'filesystem' }));
         this.notebooks = tree.notebooks || {};
         this.pages = tree.pages || {};
+        this.documents = { ...this.documents, ...(tree.documents || {}) };
+        this.slides = tree.slides || {};
         this.nextItemId = tree.nextItemId;
         this.nextFolderId = tree.nextFolderId;
 
@@ -868,6 +891,15 @@ function notebookApp() {
                 updatedAt: new Date().toISOString()
               };
             }
+          } else if (itemType === 'slides') {
+            // Save slides content
+            if (this.slides[this.activeNotebookId]) {
+              this.slides[this.activeNotebookId] = {
+                ...this.slides[this.activeNotebookId],
+                html: this.slidesContent,
+                updatedAt: new Date().toISOString()
+              };
+            }
           } else {
             // Save notebook cells (only if notebook exists)
             if (this.notebooks[this.activeNotebookId]) {
@@ -886,6 +918,7 @@ function notebookApp() {
           notebooks: this.notebooks,
           pages: this.pages,
           documents: this.documents,  // Save documents
+          slides: this.slides,  // Save slides
           nextFolderId: this.nextFolderId,
           nextItemId: this.nextItemId,
           activeNotebookId: this.activeNotebookId
@@ -964,6 +997,8 @@ function notebookApp() {
         metadata = this.pages[this.activeNotebookId]?.metadata || {};
       } else if (itemType === 'document') {
         metadata = this.documents[this.activeNotebookId]?.metadata || {};
+      } else if (itemType === 'slides') {
+        metadata = this.slides[this.activeNotebookId]?.metadata || {};
       } else {
         metadata = this.notebooks[this.activeNotebookId]?.metadata || {};
       }
@@ -1006,6 +1041,13 @@ function notebookApp() {
         }
         this.documents[this.activeNotebookId].metadata.slug = newSlug;
         this.documents[this.activeNotebookId].metadata.updatedAt = new Date().toISOString();
+      } else if (itemType === 'slides') {
+        if (!this.slides[this.activeNotebookId]) return;
+        if (!this.slides[this.activeNotebookId].metadata) {
+          this.slides[this.activeNotebookId].metadata = {};
+        }
+        this.slides[this.activeNotebookId].metadata.slug = newSlug;
+        this.slides[this.activeNotebookId].metadata.updatedAt = new Date().toISOString();
       } else {
         if (!this.notebooks[this.activeNotebookId]) return;
         if (!this.notebooks[this.activeNotebookId].metadata) {
@@ -1308,6 +1350,71 @@ Use these task markers:
       this.selectNotebook(id);
     },
 
+    // =========== Slides ===========
+    createSlides(folderId = null) {
+      const id = this.nextItemId++;
+      const order = this.getMaxOrder(this.items.filter(i => i.folderId === folderId)) + 1;
+      const { name: slidesName, slug: slidesSlug } = this.generateNameAndSlug();
+
+      const item = {
+        id,
+        name: slidesName,
+        folderId,
+        order,
+        type: 'slides'
+      };
+      this.items.push(item);
+
+      console.log('[Slides] Creating new slides:', slidesName, 'slug:', slidesSlug);
+
+      const defaultHtml = `<section>
+  <h1>${slidesName}</h1>
+  <p>A presentation built with Celine Notebook</p>
+</section>
+
+<section>
+  <h2>Getting Started</h2>
+  <ul>
+    <li>Each <code>&lt;section&gt;</code> tag is one slide</li>
+    <li>Use <code>{@variable}</code> to embed notebook outputs</li>
+    <li>Arrow keys to navigate in present mode</li>
+  </ul>
+</section>
+
+<section data-layout="two-column">
+  <div class="col">
+    <h3>Left Column</h3>
+    <p>Use <code>data-layout="two-column"</code> on a section for side-by-side content.</p>
+  </div>
+  <div class="col">
+    <h3>Right Column</h3>
+    <p>Each <code>.col</code> div becomes a column.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Thank You</h2>
+  <p>Edit these slides in the editor.</p>
+</section>`;
+
+      this.slides[id] = {
+        html: defaultHtml,
+        metadata: {
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          slug: slidesSlug,
+        }
+      };
+
+      this.selectNotebook(id);
+    },
+
+    // Save slides content
+    saveSlidesContent() {
+      this.saveCurrentItem();
+      this.saveToStorage();
+    },
+
     // Save document content
     saveDocumentContent() {
       if (!this.activeNotebookId || !this.isCurrentItemDocument) return;
@@ -1420,6 +1527,14 @@ Use these task markers:
       const item = this.items.find(i => i.id === this.activeNotebookId);
       const type = item?.type || 'notebook';
       return type === 'notebook';
+    },
+
+    // Check if current item is slides
+    get isCurrentItemSlides() {
+      if (!this.activeNotebookId) return false;
+      if (!this.items || !Array.isArray(this.items)) return false;
+      const item = this.items.find(i => i.id === this.activeNotebookId);
+      return item?.type === 'slides';
     },
 
     // Save page content (debounced via saveCurrentItem)
@@ -1633,6 +1748,96 @@ Use these task markers:
       });
     },
 
+    // =========== Slides Rendering ===========
+
+    // Render the current slide into the container
+    renderSlidePreview(container) {
+      if (!container || !this.slidesContent) {
+        if (container) container.innerHTML = '';
+        return;
+      }
+
+      container.innerHTML = '';
+
+      // Re-initialize celine for fresh cell rendering
+      if (window.initCeline) {
+        window.initCeline();
+      }
+
+      // Parse sections
+      const processedHtml = this.processVariableReferences(this.slidesContent);
+      const tempDiv = document.createElement('div');
+      tempDiv.innerHTML = processedHtml;
+      const sections = tempDiv.querySelectorAll('section');
+      this.slidesTotalSlides = sections.length;
+
+      if (sections.length === 0) {
+        container.innerHTML = '<div class="slide-empty">No slides found. Add &lt;section&gt; tags to create slides.</div>';
+        return;
+      }
+
+      // Clamp current slide index
+      if (this.slidesCurrentSlide >= sections.length) {
+        this.slidesCurrentSlide = sections.length - 1;
+      }
+      if (this.slidesCurrentSlide < 0) {
+        this.slidesCurrentSlide = 0;
+      }
+
+      const currentSection = sections[this.slidesCurrentSlide];
+
+      // Create slide wrapper
+      const slideEl = document.createElement('div');
+      slideEl.className = 'slide-content';
+      if (currentSection.dataset.layout === 'two-column') {
+        slideEl.classList.add('slide-two-column');
+      }
+      slideEl.innerHTML = currentSection.innerHTML;
+
+      container.appendChild(slideEl);
+
+      // Hide script source code in slides (they show as visible blocks due to echo/contenteditable)
+      container.querySelectorAll('script').forEach(s => { s.style.display = 'none'; });
+
+      // Execute any scripts in the slide (same pattern as renderPagePreview)
+      const scripts = Array.from(container.querySelectorAll('script'));
+      scripts.forEach(oldScript => {
+        const newScript = document.createElement('script');
+        Array.from(oldScript.attributes).forEach(attr => {
+          if (attr.name === 'contenteditable' || attr.name === 'class') return; // strip echo/editable attrs
+          newScript.setAttribute(attr.name, attr.value);
+        });
+        newScript.textContent = oldScript.textContent;
+        oldScript.parentNode.replaceChild(newScript, oldScript);
+      });
+
+      // Render {@variable} placeholders
+      this.renderVariablePlaceholders(container);
+    },
+
+    // Navigate slides
+    slideNext() {
+      if (this.slidesCurrentSlide < this.slidesTotalSlides - 1) {
+        this.slidesCurrentSlide++;
+      }
+    },
+
+    slidePrev() {
+      if (this.slidesCurrentSlide > 0) {
+        this.slidesCurrentSlide--;
+      }
+    },
+
+    toggleSlidesFullscreen() {
+      const el = document.querySelector('.slides-presenter');
+      if (!el) return;
+      if (!document.fullscreenElement) {
+        el.requestFullscreen().then(() => { this.slidesFullscreen = true; }).catch(() => {});
+      } else {
+        document.exitFullscreen().then(() => { this.slidesFullscreen = false; }).catch(() => {});
+      }
+    },
+
     // Export page as self-contained HTML file
     exportPageAsHtml() {
       if (!this.activeNotebookId || !this.isCurrentItemPage) return;
@@ -1685,6 +1890,7 @@ Use these task markers:
       this.disposeAllMonacoEditors();
       this.disposePageMonacoEditor();
       this.disposeDocumentMonacoEditor();
+      this.disposeSlidesMonacoEditor();
 
       // Clean up any page preview styles
       document.querySelectorAll('style[data-page-preview]').forEach(s => s.remove());
@@ -1706,6 +1912,7 @@ Use these task markers:
       this.activeNotebookId = null;
       this.pageContent = '';
       this.documentContent = '';
+      this.slidesContent = '';
       this._cellsReady = false;
 
       // Clear cell results and output elements BEFORE Alpine teardown
@@ -1801,6 +2008,39 @@ Use these task markers:
             // Initialize document Monaco editor (x-init may not fire when switching between documents)
             if (!this.documentPreviewMode) {
               this.$nextTick(() => this.initDocumentMonacoEditor());
+            }
+          });
+          if (this.isMobile) this.sidebarOpen = false;
+          return;
+        }
+
+        if (itemType === 'slides') {
+          // Load slides content
+          const slidesData = this.slides[id];
+          this.cells = [];
+          this._displayCells = [];
+          this.pageContent = '';
+          this.documentContent = '';
+          this.slidesContent = slidesData?.html || '';
+          this.slidesPresentMode = false;
+          this.slidesCurrentSlide = 0;
+          this.activeNotebookId = id;
+
+          // Count slides
+          const tempDiv = document.createElement('div');
+          tempDiv.innerHTML = this.slidesContent;
+          this.slidesTotalSlides = tempDiv.querySelectorAll('section').length;
+
+          this.$nextTick(() => {
+            this._cellsReady = true;
+            this._isLoadingCells = false;
+            this._isMonacoUpdating = false;
+            this.saveToStorage();
+            if (this.rightSidebarOpen) {
+              this.loadNotebookSettings();
+            }
+            if (!this.slidesPresentMode) {
+              this.$nextTick(() => this.initSlidesMonacoEditor());
             }
           });
           if (this.isMobile) this.sidebarOpen = false;
@@ -1917,6 +2157,11 @@ Use these task markers:
           this.documents[this.activeNotebookId].content = this.documentContent;
           this.documents[this.activeNotebookId].metadata.updatedAt = new Date().toISOString();
         }
+      } else if (itemType === 'slides') {
+        if (this.slides[this.activeNotebookId]) {
+          this.slides[this.activeNotebookId].html = this.slidesContent;
+          this.slides[this.activeNotebookId].metadata.updatedAt = new Date().toISOString();
+        }
       } else {
         if (this.notebooks[this.activeNotebookId]) {
           this.notebooks[this.activeNotebookId].cells = JSON.parse(JSON.stringify(this.cells));
@@ -1927,7 +2172,7 @@ Use these task markers:
 
     deleteNotebook(id) {
       const itemType = this.getItemType(id);
-      const typeName = itemType === 'page' ? 'page' : (itemType === 'document' ? 'document' : 'notebook');
+      const typeName = itemType === 'page' ? 'page' : (itemType === 'document' ? 'document' : (itemType === 'slides' ? 'slides' : 'notebook'));
       if (!confirm('Delete this ' + typeName + '?')) return;
 
       const isDeletingActive = this.activeNotebookId === id;
@@ -1951,10 +2196,11 @@ Use these task markers:
           if (outputEl) outputEl.innerHTML = '';
         });
 
-        // Dispose all Monaco editors (including page and document editors)
+        // Dispose all Monaco editors (including page, document, and slides editors)
         this.disposeAllMonacoEditors();
         this.disposePageMonacoEditor();
         this.disposeDocumentMonacoEditor();
+        this.disposeSlidesMonacoEditor();
 
         // Wait for deferred Monaco disposals and Alpine to process
         setTimeout(() => {
@@ -1964,12 +2210,14 @@ Use these task markers:
             delete this.notebooks[id];
             delete this.pages[id];
             delete this.documents[id];
+            delete this.slides[id];
 
             this.activeNotebookId = null;
             this.cells = [];
             this._displayCells = [];
             this.pageContent = '';
             this.documentContent = '';
+            this.slidesContent = '';
 
             // Re-enable cells rendering and clear guards
             this.$nextTick(() => {
@@ -1988,6 +2236,7 @@ Use these task markers:
         delete this.notebooks[id];
         delete this.pages[id];
         delete this.documents[id];
+        delete this.slides[id];
         this.saveToStorage();
       }
     },
@@ -2027,6 +2276,18 @@ Use these task markers:
             content: originalDoc.content,
             metadata: {
               ...originalDoc.metadata,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString()
+            }
+          };
+        }
+      } else if (originalItem.type === 'slides') {
+        const originalSlides = this.slides[id];
+        if (originalSlides) {
+          this.slides[newId] = {
+            html: originalSlides.html,
+            metadata: {
+              ...originalSlides.metadata,
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString()
             }
@@ -4550,6 +4811,106 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       }
     },
 
+    // =========== Slides Monaco Editor ===========
+    initSlidesMonacoEditor() {
+      const containerId = 'monaco-slides-editor';
+      const container = document.getElementById(containerId);
+
+      if (!container || _slidesMonacoEditor) return;
+
+      if (!window.ensureMonacoLoaded) {
+        setTimeout(() => this.initSlidesMonacoEditor(), 100);
+        return;
+      }
+
+      window.ensureMonacoLoaded(() => {
+        const containerCheck = document.getElementById(containerId);
+        if (!containerCheck || _slidesMonacoEditor) return;
+
+        if (typeof monaco === 'undefined' || !monaco.editor) {
+          setTimeout(() => this.initSlidesMonacoEditor(), 100);
+          return;
+        }
+
+        try {
+          this._isMonacoUpdating = true;
+
+          const editor = monaco.editor.create(containerCheck, {
+            value: this.slidesContent || '',
+            language: 'html',
+            theme: 'cell-light',
+            minimap: { enabled: false },
+            lineNumbers: 'on',
+            scrollBeyondLastLine: false,
+            automaticLayout: true,
+            fontSize: 13,
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+            lineHeight: 20,
+            padding: { top: 8, bottom: 8 },
+            folding: true,
+            wordWrap: 'on',
+            tabSize: 2,
+            renderLineHighlight: 'line',
+            scrollbar: {
+              vertical: 'auto',
+              horizontal: 'auto',
+              verticalScrollbarSize: 8,
+              horizontalScrollbarSize: 8
+            },
+            overviewRulerLanes: 0,
+            hideCursorInOverviewRuler: true,
+            overviewRulerBorder: false
+          });
+
+          _slidesMonacoEditor = editor;
+
+          editor.onDidChangeModelContent(() => {
+            if (this._isMonacoUpdating || this._isLoadingCells) return;
+
+            this._isMonacoUpdating = true;
+            const newContent = editor.getValue();
+            if (this.slidesContent !== newContent) {
+              this.slidesContent = newContent;
+              // Update slide count
+              const tmpDiv = document.createElement('div');
+              tmpDiv.innerHTML = newContent;
+              this.slidesTotalSlides = tmpDiv.querySelectorAll('section').length;
+              this.saveSlidesContent();
+            }
+            this.$nextTick(() => {
+              this._isMonacoUpdating = false;
+            });
+          });
+
+          editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+            this.saveSlidesContent();
+          });
+
+          this.$nextTick(() => {
+            this._isMonacoUpdating = false;
+          });
+        } catch (err) {
+          console.error('[initSlidesMonacoEditor] Error:', err);
+          this._isMonacoUpdating = false;
+        }
+      });
+    },
+
+    disposeSlidesMonacoEditor() {
+      if (_slidesMonacoEditor) {
+        const editor = _slidesMonacoEditor;
+        _slidesMonacoEditor = null;
+        setTimeout(() => {
+          if (_slidesMonacoEditor === editor) return;
+          try {
+            editor.dispose();
+          } catch (err) {
+            console.error('[disposeSlidesMonacoEditor] Error:', err);
+          }
+        }, 0);
+      }
+    },
+
     // Update document Monaco editor content when documentContent changes externally
     updateDocumentMonacoEditorContent() {
       // Skip if Monaco just triggered this update (prevent loop)
@@ -5002,9 +5363,10 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       // Check if we're on a page or notebook
       const itemType = this.getItemType(this.activeNotebookId);
 
-      if (itemType === 'page' && this.pageContent) {
-        // Scan page content for {@variable} patterns
-        const pageMatches = this.pageContent.match(/\{@([a-zA-Z_][a-zA-Z0-9_]*)\}/g);
+      if ((itemType === 'page' && this.pageContent) || (itemType === 'slides' && this.slidesContent)) {
+        // Scan page/slides content for {@variable} patterns
+        const contentToScan = itemType === 'slides' ? this.slidesContent : this.pageContent;
+        const pageMatches = contentToScan.match(/\{@([a-zA-Z_][a-zA-Z0-9_]*)\}/g);
         if (pageMatches) {
           pageMatches.forEach(m => {
             // Extract variable name from {@varname}
@@ -5048,8 +5410,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
         // Only add if we found a source (otherwise it's truly undefined)
         // For pages, show all missing variables; for notebooks, exclude self-references
-        const isPage = this.getItemType(this.activeNotebookId) === 'page';
-        if (sourceNotebook && (isPage || sourceNotebook !== this.activeNotebookId)) {
+        const isPageOrSlides = itemType === 'page' || itemType === 'slides';
+        if (sourceNotebook && (isPageOrSlides || sourceNotebook !== this.activeNotebookId)) {
           missing.push({
             slug: varName,
             sourceNotebook,
