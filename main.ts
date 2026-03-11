@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import "@std/dotenv/load";
+import { parseArgs } from "@std/cli/parse-args";
+import { resolve, join } from "@std/path";
 import {
   createProvider,
   parseTemplateResponse,
@@ -8,6 +10,14 @@ import {
 } from "./src/inference.ts";
 import { FetchCache } from "./src/cache/mod.ts";
 import { TaskQueue } from "./src/queue/mod.ts";
+
+// Parse --root flag for multi-project support
+// See docs/multi-project-architecture.md
+const cliArgs = parseArgs(Deno.args, { string: ["root"], alias: { r: "root" } });
+const celineRoot = new URL(".", import.meta.url).pathname;
+const contentRoot = cliArgs.root
+  ? resolve(Deno.cwd(), cliArgs.root) + "/"
+  : celineRoot;
 
 const app = new Hono();
 
@@ -27,9 +37,12 @@ const taskQueue = new TaskQueue({
 
 console.log("[Cache] Initialized with 50MB max size");
 console.log("[Queue] Initialized with concurrency limits");
+if (cliArgs.root) {
+  console.log(`[Root] Serving content from: ${contentRoot}`);
+}
 
-// Path to pre-built frontend HTML
-const indexHtmlPath = new URL("./frontend/index.html", import.meta.url).pathname;
+// Path to pre-built frontend HTML (always from Celine's own directory)
+const indexHtmlPath = join(celineRoot, "frontend/index.html");
 
 // API: Fetch proxy - allows browser to fetch any URL without CORS issues
 // Now with caching and in-flight deduplication
@@ -372,8 +385,11 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
     // Sort entries by name for consistent ordering
     entries.sort((a, b) => a.name.localeCompare(b.name));
 
-    let itemOrder = 0;
+    // Two-pass scan: notebooks first (they have explicit order), then pages/slides/docs
+    // This prevents interleaving when items share the same order numbers
+    let notebookOrder = 0;
 
+    // Pass 1: Directories and notebooks
     for (const entry of entries) {
       const entryPath = `${dirPath}/${entry.name}`;
 
@@ -397,7 +413,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
           id: currentFolderId,
           name: subFolderMeta?.icon ? `${subFolderMeta.icon} ${folderName}` : folderName,
           parentId: parentFolderId,
-          order: subFolderMeta?.order ?? itemOrder++
+          order: subFolderMeta?.order ?? notebookOrder++
         });
 
         // Recurse into subdirectory
@@ -414,7 +430,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
             id: currentItemId,
             name: notebook.name,
             folderId: parentFolderId,
-            order: notebook.order ?? itemOrder++,
+            order: notebook.order ?? notebookOrder++,
             type: 'notebook',
             source: 'filesystem'
           });
@@ -429,8 +445,16 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
         } catch (error) {
           console.error(`Failed to parse notebook ${entryPath}:`, error);
         }
+      }
+    }
 
-      } else if (entry.isFile && entry.name.endsWith('.page.html')) {
+    // Pass 2: Pages, documents, slides (ordered after notebooks, grouped by filename)
+    let contentOrder = 1000; // Start after notebooks so they sort separately
+
+    for (const entry of entries) {
+      const entryPath = `${dirPath}/${entry.name}`;
+
+      if (entry.isFile && entry.name.endsWith('.page.html')) {
         // Parse page file
         try {
           const html = await Deno.readTextFile(entryPath);
@@ -444,7 +468,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
             id: currentItemId,
             name: `📄 ${displayName}`,
             folderId: parentFolderId,
-            order: itemOrder++,
+            order: contentOrder++,
             type: 'page',
             source: 'filesystem'
           });
@@ -472,7 +496,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
             id: currentItemId,
             name: `📝 ${displayName}`,
             folderId: parentFolderId,
-            order: itemOrder++,
+            order: contentOrder++,
             type: 'document',
             source: 'filesystem'
           });
@@ -500,7 +524,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
             id: currentItemId,
             name: `📊 ${displayName}`,
             folderId: parentFolderId,
-            order: itemOrder++,
+            order: contentOrder++,
             type: 'slides',
             source: 'filesystem'
           });
@@ -529,7 +553,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
 // API: List notebooks from filesystem
 app.get("/api/notebooks", async (c) => {
   try {
-    const notebooksDir = new URL("./notebooks", import.meta.url).pathname;
+    const notebooksDir = join(contentRoot, "notebooks");
 
     // Check if notebooks directory exists
     try {
@@ -603,7 +627,7 @@ async function scanExamplesDir(basePath: string): Promise<ExampleFile[]> {
 // API: List examples from filesystem
 app.get("/api/examples", async (c) => {
   try {
-    const examplesDir = new URL("./examples", import.meta.url).pathname;
+    const examplesDir = join(celineRoot, "examples");
 
     // Check if examples directory exists
     try {
@@ -708,12 +732,12 @@ function generateNotebookPageHtml(notebook: { name: string; cells: Array<{ id: s
       html += `<div class="cell-description markdown-content">${cell.description}</div>\n`;
     }
 
-    html += `<div id="output-${cell.id}" class="cell-output" data-cell-id="${cell.id}"></div>
+    html += `<div id="${cellId}" class="cell-output" data-cell-id="${cell.id}"></div>
 <script type="module">
 await window.celineReady;
 celine.cell("${cellId}", async () => {
 ${escapedContent}
-}, document.getElementById("output-${cell.id}"));
+});
 </script>`;
 
     return html;
@@ -770,6 +794,107 @@ function escapeHtml(str: string): string {
     .replace(/"/g, "&quot;");
 }
 
+// Export notebook or page as self-contained HTML (works offline)
+app.post("/api/export/self-contained", async (c) => {
+  const { notebook, pageHtml, pageName, showCode = false } = await c.req.json();
+
+  if (!notebook && !pageHtml) {
+    return c.json({ error: "Either notebook or pageHtml required" }, 400);
+  }
+
+  try {
+    const { fetchAllDependencies, generateInlineHead } = await import("./cli/self-contained.ts");
+    const { extractFetchUrls, prefetchDataFromDisk, generateSelfContainedHtml: genHtml } = await import("./cli/export.ts");
+
+    const deps = await fetchAllDependencies(contentRoot);
+
+    // Prefetch ALL data files from the data/ directory.
+    // This ensures template-literal fetches like fetch(`/data/${symbol}.csv`)
+    // work in the self-contained export, not just regex-detectable ones.
+    let prefetchedData: Record<string, unknown> = {};
+    const dataDir = join(contentRoot, "data");
+    try {
+      for await (const entry of Deno.readDir(dataDir)) {
+        if (!entry.isFile) continue;
+        const ext = entry.name.split(".").pop()?.toLowerCase();
+        if (!ext || !["json", "csv", "tsv", "txt"].includes(ext)) continue;
+        try {
+          const content = await Deno.readTextFile(join(dataDir, entry.name));
+          const key = `/data/${entry.name}`;
+          if (ext === "json") {
+            prefetchedData[key] = JSON.parse(content);
+          } else {
+            prefetchedData[key] = content;
+          }
+        } catch { /* skip unreadable files */ }
+      }
+      console.log(`[Export] Pre-fetched ${Object.keys(prefetchedData).length} data file(s) from ${dataDir}`);
+    } catch {
+      console.log("[Export] No data/ directory found, skipping prefetch");
+    }
+
+    const inlineHead = generateInlineHead(deps, { prefetchedData });
+
+    let html: string;
+
+    if (pageHtml) {
+      // Page export — wrap raw page HTML in self-contained template
+      html = generateSelfContainedPageHtml(pageHtml, pageName || "Untitled Page", inlineHead);
+    } else {
+      // Notebook export — generate from cell data
+      html = genHtml(notebook, { showCode, inlineHead });
+    }
+
+    return c.json({ success: true, html });
+  } catch (error) {
+    console.error("Self-contained export error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
+// Helper: wrap page HTML in self-contained template
+function generateSelfContainedPageHtml(pageHtml: string, name: string, inlineHead: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(name)}</title>
+${inlineHead}
+  <style>
+    body { max-width: 65ch; margin: 3rem auto; padding: 0 1rem; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; color: #1f2937; }
+    h1, h2, h3, h4, h5, h6 { color: #111827; font-weight: 600; line-height: 1.25; }
+    h1 { font-size: 2.25em; margin-top: 0; margin-bottom: 0.889em; }
+    h2 { font-size: 1.5em; margin-top: 2em; margin-bottom: 1em; padding-bottom: 0.3em; border-bottom: 1px solid #e5e7eb; }
+    h3 { font-size: 1.25em; margin-top: 1.6em; margin-bottom: 0.6em; }
+    p { margin-top: 1.25em; margin-bottom: 1.25em; }
+    a { color: #2563eb; text-decoration: underline; text-underline-offset: 2px; font-weight: 500; }
+    a:hover { color: #1d4ed8; }
+    strong, b { color: #111827; font-weight: 600; }
+    code { color: #1f2937; background-color: #f3f4f6; padding: 0.2em 0.4em; border-radius: 0.25rem; font-size: 0.875em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    pre code { background: transparent; padding: 0; font-size: inherit; color: inherit; }
+    pre { color: #e5e7eb; background-color: #1f2937; overflow-x: auto; font-size: 0.875em; line-height: 1.714; margin: 1.714em 0; border-radius: 0.375rem; padding: 0.857em 1.143em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    blockquote { font-style: italic; color: #6b7280; border-left: 4px solid #e5e7eb; margin: 1.6em 0; padding-left: 1em; }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin: 3em 0; }
+    ul, ol { margin: 1.25em 0; padding-left: 1.625em; }
+    ul { list-style-type: disc; }
+    ol { list-style-type: decimal; }
+    li { margin: 0.5em 0; }
+    table { width: 100%; text-align: left; margin: 2em 0; font-size: 0.875rem; border-collapse: collapse; }
+    thead th { font-weight: 600; padding: 0.75rem; border-bottom: 2px solid #e5e7eb; }
+    tbody td { padding: 0.75rem; border-bottom: 1px solid #e5e7eb; }
+    img { margin: 2em 0; border-radius: 0.375rem; max-width: 100%; }
+    svg { max-width: 100%; height: auto; }
+    .cell-description { background: #f9fafb; border-left: 3px solid #d1d5db; padding: 0.75rem 1rem; margin: 1rem 0; border-radius: 0.25rem; }
+    .python-placeholder { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 0.5rem; padding: 1rem; margin: 1rem 0; font-family: monospace; font-size: 0.875rem; color: #92400e; }
+  </style>
+</head>
+<body>
+${pageHtml}
+</body>
+</html>`;
+}
+
 // Serve data files from /data folder
 app.get("/data/:filename", async (c) => {
   const filename = c.req.param("filename");
@@ -781,7 +906,7 @@ app.get("/data/:filename", async (c) => {
   }
 
   try {
-    const dataPath = new URL(`./data/${filename}`, import.meta.url).pathname;
+    const dataPath = join(contentRoot, "data", filename);
     const content = await Deno.readTextFile(dataPath);
 
     if (isCsv) {
