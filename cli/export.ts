@@ -10,18 +10,30 @@
  */
 
 import { parseArgs } from "@std/cli/parse-args";
-import { join, dirname, basename, extname } from "@std/path";
-import {
-  captureNotebookCells,
-  capturePageAsPdf,
-  exportCellAsImage,
-  closeBrowser,
-  type NotebookExport,
-} from "../src/export/mod.ts";
+import { join, dirname, basename, extname, resolve } from "@std/path";
+
+// Lazy-loaded export module (only needed for image/PDF capture, not for --all-notebooks HTML export)
+async function getExportModule() {
+  return await import("../src/export/mod.ts");
+}
+
+// NotebookExport type definition (matches the export module's type)
+export interface NotebookExport {
+  name: string;
+  cells: Array<{
+    id: string;
+    type: 'markdown' | 'code' | 'python';
+    content: string;
+    order: number;
+    description?: string;
+    showDescription?: boolean;
+    visibility?: string;
+  }>;
+}
 
 const args = parseArgs(Deno.args, {
-  string: ["input", "output", "format", "cell", "width", "page", "page-name", "server"],
-  boolean: ["all", "help", "no-caption", "no-title", "show-code"],
+  string: ["input", "output", "format", "cell", "width", "page", "page-name", "server", "root"],
+  boolean: ["all", "help", "no-caption", "no-title", "show-code", "all-notebooks", "self-contained"],
   default: {
     format: "png",
     width: "800",
@@ -36,6 +48,7 @@ const args = parseArgs(Deno.args, {
     a: "all",
     w: "width",
     s: "server",
+    r: "root",
   },
 });
 
@@ -54,6 +67,9 @@ Options:
   -a, --all              Export all cells as separate images
   -w, --width <px>       Output width in pixels (default: 800)
   -s, --server <url>     Server URL for data fetching (default: http://127.0.0.1:8030)
+  -r, --root <path>      Content root directory (for multi-project support)
+  --all-notebooks        Export all notebooks in --root as standalone HTML files
+  --self-contained       Inline all JS/CSS deps for fully offline HTML (use with --all-notebooks)
   --no-title             Don't include title in figure
   --no-caption           Don't include caption/description in figure
   --show-code            Show code in PDF export (hidden by default)
@@ -82,12 +98,113 @@ Examples:
 
   # Export cell without decoration
   deno task export -i notebook.json -c cell-1 -o cell.png --no-title --no-caption
+
+  # Export all notebooks from a project as standalone HTML
+  deno task export --all-notebooks --root /path/to/project -o ./export/
+
+  # Export self-contained HTML (works offline, email to colleagues)
+  deno task export --all-notebooks --self-contained --root /path/to/project -o ./export/
 `);
 }
 
 async function main() {
   if (args.help) {
     printHelp();
+    Deno.exit(0);
+  }
+
+  // Handle --all-notebooks: batch export all notebooks as standalone HTML
+  if (args["all-notebooks"]) {
+    const rootDir = args.root ? resolve(Deno.cwd(), args.root) : Deno.cwd();
+    const outputDir = args.output || join(rootDir, "export");
+    const notebooksDir = join(rootDir, "notebooks");
+    const dataDir = join(rootDir, "data");
+    const showCode = args["show-code"] ?? false;
+    const selfContained = args["self-contained"] ?? false;
+
+    try {
+      await Deno.stat(notebooksDir);
+    } catch {
+      console.error(`Notebooks directory not found: ${notebooksDir}`);
+      Deno.exit(1);
+    }
+
+    await Deno.mkdir(outputDir, { recursive: true });
+
+    // If self-contained, fetch all dependencies once (cached on disk)
+    let inlinedDeps: import("./self-contained.ts").InlinedDeps | undefined;
+    if (selfContained) {
+      console.log("Fetching dependencies for self-contained export...");
+      const { fetchAllDependencies } = await import("./self-contained.ts");
+      inlinedDeps = await fetchAllDependencies(rootDir);
+      console.log("Dependencies ready.\n");
+    }
+
+    // Scan for all .notebook.json files recursively
+    const notebooks = await scanNotebooks(notebooksDir);
+    if (notebooks.length === 0) {
+      console.log("No notebooks found.");
+      Deno.exit(0);
+    }
+
+    console.log(`Found ${notebooks.length} notebook(s) in ${notebooksDir}`);
+    console.log(`Output: ${outputDir}\n`);
+
+    const exported: Array<{ name: string; file: string }> = [];
+
+    for (const nbPath of notebooks) {
+      try {
+        const text = await Deno.readTextFile(nbPath);
+        const notebook: NotebookExport = JSON.parse(text);
+        const slug = basename(nbPath, ".notebook.json");
+        const htmlFile = `${slug}.html`;
+
+        console.log(`  Exporting: ${notebook.name} → ${htmlFile}`);
+
+        // Pre-fetch ALL data files from disk (covers template-literal URLs too)
+        let prefetchedData: Record<string, unknown> = {};
+        try {
+          for await (const entry of Deno.readDir(dataDir)) {
+            if (!entry.isFile) continue;
+            const ext = entry.name.split(".").pop()?.toLowerCase();
+            if (!ext || !["json", "csv", "tsv", "txt"].includes(ext)) continue;
+            try {
+              const content = await Deno.readTextFile(join(dataDir, entry.name));
+              const key = `/data/${entry.name}`;
+              if (ext === "json") {
+                prefetchedData[key] = JSON.parse(content);
+              } else {
+                prefetchedData[key] = content;
+              }
+            } catch { /* skip */ }
+          }
+          console.log(`    Pre-fetched ${Object.keys(prefetchedData).length} data file(s) from disk`);
+        } catch {
+          // No data directory
+        }
+
+        let html: string;
+        if (selfContained && inlinedDeps) {
+          const { generateInlineHead } = await import("./self-contained.ts");
+          const inlineHead = generateInlineHead(inlinedDeps, { prefetchedData });
+          html = generateSelfContainedHtml(notebook, { showCode, inlineHead });
+        } else {
+          html = generateFullPageHtml(notebook, { showCode, prefetchedData });
+        }
+        await Deno.writeTextFile(join(outputDir, htmlFile), html);
+        exported.push({ name: notebook.name, file: htmlFile });
+      } catch (error) {
+        console.error(`  Failed to export ${nbPath}:`, (error as Error).message);
+      }
+    }
+
+    // Generate index.html nav page
+    if (exported.length > 0) {
+      const indexHtml = generateIndexHtml(exported);
+      await Deno.writeTextFile(join(outputDir, "index.html"), indexHtml);
+      console.log(`\nCreated: ${join(outputDir, "index.html")} (${exported.length} notebooks)`);
+    }
+
     Deno.exit(0);
   }
 
@@ -119,16 +236,17 @@ async function main() {
       }
 
       const fullHtml = generatePageHtml(pageContent, pageName, { showCode, prefetchedData });
+      const { capturePageAsPdf, closeBrowser } = await getExportModule();
       const pdf = await capturePageAsPdf(fullHtml, { width });
 
       await Deno.writeFile(output, pdf);
       console.log(`Created: ${output} (${pdf.length} bytes)`);
+      await closeBrowser();
       return;
     } catch (error) {
       console.error("Page export failed:", error.message);
+      try { const { closeBrowser } = await getExportModule(); await closeBrowser(); } catch {}
       Deno.exit(1);
-    } finally {
-      await closeBrowser();
     }
   }
 
@@ -175,6 +293,7 @@ async function main() {
 
       // Generate page HTML with pre-fetched data
       const pageHtml = generateFullPageHtml(notebook, { showCode, prefetchedData });
+      const { capturePageAsPdf } = await getExportModule();
       const pdf = await capturePageAsPdf(pageHtml, { width });
 
       await Deno.writeFile(output, pdf);
@@ -184,6 +303,7 @@ async function main() {
       const output = args.output || `${args.cell}.${format}`;
       console.log(`Exporting cell ${args.cell} as ${format}: ${output}`);
 
+      const { exportCellAsImage } = await getExportModule();
       const result = await exportCellAsImage(notebook, args.cell, {
         format,
         width,
@@ -199,6 +319,7 @@ async function main() {
       await Deno.mkdir(outputDir, { recursive: true });
       console.log(`Exporting all cells to: ${outputDir}`);
 
+      const { exportCellAsImage } = await getExportModule();
       const codeCells = notebook.cells.filter(
         (c) => c.type === "code" && c.visibility !== "deactivated"
       );
@@ -228,14 +349,14 @@ async function main() {
     console.error("Export failed:", error.message);
     Deno.exit(1);
   } finally {
-    await closeBrowser();
+    try { const { closeBrowser } = await getExportModule(); await closeBrowser(); } catch {}
   }
 }
 
 /**
  * Extract URLs that the cell code might fetch from
  */
-function extractFetchUrls(code: string): string[] {
+export function extractFetchUrls(code: string): string[] {
   const urls: string[] = [];
   // Match fetch('/path') or fetch("/path")
   const fetchRegex = /fetch\s*\(\s*['"](\/[^'"]+)['"]/g;
@@ -308,28 +429,12 @@ function generateFullPageHtml(
         html += `<div class="cell-description" data-markdown="${escapedDesc.replace(/"/g, '&quot;')}"></div>\n`;
       }
 
-      html += `<div id="output-${cell.id}" class="cell-output" data-cell-id="${cell.id}"></div>
+      html += `<div id="${cellId}" class="cell-output" data-cell-id="${cell.id}"></div>
 <script type="module">
 await window.celineReady;
-try {
-  // Execute cell code directly and capture result
-  const result = await (async () => {
+celine.cell("${cellId}", async () => {
 ${escapedContent}
-  })();
-
-  // Append result to output
-  const output = document.getElementById("output-${cell.id}");
-  if (result instanceof Node) {
-    output.appendChild(result);
-  } else if (result && typeof result === 'object' && result.outerHTML) {
-    output.innerHTML = result.outerHTML;
-  } else if (result !== undefined && result !== null) {
-    output.textContent = String(result);
-  }
-} catch (e) {
-  console.error("Cell ${cell.id} error:", e);
-  document.getElementById("output-${cell.id}").textContent = "Error: " + e.message;
-}
+});
 </script>
 </div>`;
 
@@ -663,6 +768,163 @@ ${cellsHtml}
 }
 
 /**
+ * Generate a fully self-contained HTML page with all JS/CSS inlined.
+ * The output works offline when opened in Chrome via file://.
+ */
+export function generateSelfContainedHtml(
+  notebook: NotebookExport,
+  options: {
+    showCode?: boolean;
+    inlineHead: string;
+  }
+): string {
+  const { showCode = false, inlineHead } = options;
+
+  const visibleCells = notebook.cells.filter(
+    (c) => c.visibility !== "deactivated"
+  );
+
+  const cellsHtml = visibleCells
+    .map((cell) => {
+      if (cell.type === "markdown") {
+        const escaped = escapeHtml(cell.content);
+        return `<div class="cell-block markdown-cell" data-markdown="${escaped.replace(/"/g, '&quot;')}"></div>`;
+      }
+      if (cell.type === "python") {
+        if (!showCode) {
+          return `<div class="cell-block python-output" data-cell-id="${cell.id}"><!-- Python cell output would appear here --></div>`;
+        }
+        return `<pre class="cell-block python-placeholder">${escapeHtml(cell.content)}</pre>`;
+      }
+
+      const cellId = "cell_" + cell.id.replace(/-/g, "_");
+      const escapedContent = cell.content.replace(/<\/script>/gi, "<\\/script>");
+
+      let html = `<div class="cell-block">`;
+      if (cell.description && cell.showDescription !== false) {
+        const escapedDesc = escapeHtml(cell.description);
+        html += `<div class="cell-description" data-markdown="${escapedDesc.replace(/"/g, '&quot;')}"></div>\n`;
+      }
+
+      html += `<div id="output-${cell.id}" class="cell-output" data-cell-id="${cell.id}"></div>
+<script type="module">
+await window.celineReady;
+{
+  const output = document.getElementById("output-${cell.id}");
+  const inspector = new window._CelineInspector(output);
+  try {
+    const result = await (async () => {
+${escapedContent}
+    })();
+    if (result !== undefined) inspector.fulfilled(result, "${cellId}");
+  } catch(e) {
+    inspector.rejected(e, "${cellId}");
+  }
+}
+</script>
+</div>`;
+
+      return html;
+    })
+    .join("\n\n");
+
+  const hideCodeStyle = !showCode ? `
+    .python-placeholder { display: none !important; }
+  ` : "";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(notebook.name)}</title>
+${inlineHead}
+  <style>
+    /* ========== Print Styles ========== */
+    @media print {
+      body { max-width: none; margin: 0; padding: 2cm; }
+      .cell-block { page-break-inside: avoid; break-inside: avoid; }
+      .cell-output { page-break-inside: avoid; break-inside: avoid; }
+      .markdown-cell { page-break-inside: avoid; break-inside: avoid; }
+      svg { page-break-inside: avoid; break-inside: avoid; }
+    }
+
+    /* ========== Base ========== */
+    body {
+      max-width: 65ch;
+      margin: 3rem auto;
+      padding: 0 1rem;
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.75;
+      color: #374151;
+    }
+
+    /* ========== Headings ========== */
+    h1, h2, h3, h4, h5, h6 {
+      color: #111827;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+    }
+    h1 { font-size: 2.25em; margin-top: 0; margin-bottom: 0.8888889em; }
+    h2 { font-size: 1.5em; margin-top: 1.5em; margin-bottom: 0.75em; padding-bottom: 0.25em; border-bottom: 1px solid #e5e7eb; }
+    h3 { font-size: 1.25em; margin-top: 1.4em; margin-bottom: 0.6em; }
+    h4 { font-size: 1em; margin-top: 1.25em; margin-bottom: 0.5em; }
+    h5, h6 { font-size: 0.875em; margin-top: 1.25em; margin-bottom: 0.4em; }
+    h6 { color: #6b7280; }
+    p { margin-top: 1em; margin-bottom: 1em; }
+    a { color: #2563eb; text-decoration: underline; text-underline-offset: 2px; font-weight: 500; }
+    a:hover { color: #1d4ed8; }
+    strong, b { color: #111827; font-weight: 600; }
+    em, i { font-style: italic; }
+    code { color: #1f2937; background-color: #f3f4f6; padding: 0.2em 0.4em; border-radius: 0.25rem; font-size: 0.875em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 500; }
+    pre { color: #e5e7eb; background-color: #1f2937; overflow-x: auto; font-size: 0.875em; line-height: 1.7142857; margin-top: 1.5em; margin-bottom: 1.5em; border-radius: 0.375rem; padding: 0.875em 1.125em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    pre code { background-color: transparent; padding: 0; font-size: inherit; font-weight: normal; color: inherit; border-radius: 0; }
+    blockquote { font-style: italic; color: #6b7280; border-left: 4px solid #e5e7eb; margin-top: 1.25em; margin-bottom: 1.25em; padding-left: 1em; }
+    blockquote p { margin: 0.5em 0; }
+    blockquote p:first-child { margin-top: 0; }
+    blockquote p:last-child { margin-bottom: 0; }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin-top: 2.5em; margin-bottom: 2.5em; }
+    ul, ol { margin-top: 1em; margin-bottom: 1em; padding-left: 1.625em; }
+    ul { list-style-type: disc; }
+    ol { list-style-type: decimal; }
+    li { margin-top: 0.375em; margin-bottom: 0.375em; }
+    ul ul, ul ol, ol ul, ol ol { margin-top: 0.5em; margin-bottom: 0.5em; }
+    li::marker { color: #9ca3af; }
+    ol > li::marker { color: #6b7280; font-weight: 500; }
+    table { width: 100%; table-layout: auto; text-align: left; margin-top: 1.5em; margin-bottom: 1.5em; font-size: 0.875rem; line-height: 1.5; border-collapse: separate; border-spacing: 0; border: 1px solid #e5e7eb; border-radius: 0.5rem; overflow: hidden; background-color: white; }
+    thead { background-color: #f3f4f6; }
+    thead th { color: #6b7280; font-weight: 500; vertical-align: middle; padding: 0.75rem 1rem; text-align: left; border-bottom: 1px solid #e5e7eb; }
+    tbody tr { transition: background-color 0.15s; }
+    tbody tr:hover { background-color: rgba(0, 0, 0, 0.025); }
+    tbody td { vertical-align: middle; padding: 0.75rem 1rem; border-bottom: 1px solid #e5e7eb; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody td:first-child { font-weight: 500; }
+    img { margin-top: 1.5em; margin-bottom: 1.5em; border-radius: 0.375rem; max-width: 100%; }
+    svg { max-width: 100%; height: auto; }
+    kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.875em; padding: 0.125em 0.375em; border-radius: 0.25rem; border: 1px solid #d1d5db; background-color: #f9fafb; box-shadow: 0 1px 0 #d1d5db; }
+    .cell-block { margin: 2rem 0; }
+    .cell-description { background: #f9fafb; border-left: 3px solid #6366f1; padding: 0.75rem 1rem; margin: 0 0 1rem 0; border-radius: 0 0.25rem 0.25rem 0; }
+    .cell-description h2, .cell-description h3, .cell-description h4 { margin-top: 0; border-bottom: none; padding-bottom: 0; font-size: 1.1em; }
+    .cell-description p { margin: 0.5em 0; }
+    .cell-description p:first-child { margin-top: 0; }
+    .cell-description p:last-child { margin-bottom: 0; }
+    .cell-description code { background: #e5e7eb; }
+    .markdown-cell { margin: 1.5rem 0; }
+    .markdown-cell > *:first-child { margin-top: 0; }
+    .markdown-cell > *:last-child { margin-bottom: 0; }
+    .python-placeholder { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 0.5rem; padding: 1rem; margin: 1rem 0; font-family: monospace; font-size: 0.875rem; color: #92400e; }
+    ${hideCodeStyle}
+  </style>
+</head>
+<body>
+<h1>${escapeHtml(notebook.name)}</h1>
+${cellsHtml}
+</body>
+</html>`;
+}
+
+/**
  * Generate HTML for page PDF export
  */
 function generatePageHtml(
@@ -780,4 +1042,91 @@ function escapeHtml(str: string): string {
     .replace(/"/g, "&quot;");
 }
 
-main();
+/**
+ * Recursively scan a directory for .notebook.json files
+ */
+async function scanNotebooks(dir: string): Promise<string[]> {
+  const results: string[] = [];
+  try {
+    for await (const entry of Deno.readDir(dir)) {
+      const entryPath = join(dir, entry.name);
+      if (entry.isDirectory && !entry.name.startsWith("_") && !entry.name.startsWith(".")) {
+        const nested = await scanNotebooks(entryPath);
+        results.push(...nested);
+      } else if (entry.isFile && entry.name.endsWith(".notebook.json")) {
+        results.push(entryPath);
+      }
+    }
+  } catch {
+    // Directory doesn't exist or isn't readable
+  }
+  results.sort();
+  return results;
+}
+
+/**
+ * Pre-fetch data from disk instead of a running server.
+ * Maps /data/filename.json → reads from dataDir/filename.json
+ */
+export async function prefetchDataFromDisk(urls: string[], dataDir: string): Promise<Record<string, unknown>> {
+  const data: Record<string, unknown> = {};
+  for (const url of urls) {
+    // Only handle /data/* URLs
+    const match = url.match(/^\/data\/(.+)$/);
+    if (!match) continue;
+
+    const filename = match[1];
+    // Security: no path traversal
+    if (filename.includes("..") || filename.includes("/")) continue;
+
+    const filePath = join(dataDir, filename);
+    try {
+      const content = await Deno.readTextFile(filePath);
+      if (filename.endsWith(".json")) {
+        data[url] = JSON.parse(content);
+      } else {
+        data[url] = content;
+      }
+    } catch {
+      // File not found, skip
+    }
+  }
+  return data;
+}
+
+/**
+ * Generate a simple index.html nav page linking to all exported notebooks
+ */
+function generateIndexHtml(notebooks: Array<{ name: string; file: string }>): string {
+  const links = notebooks
+    .map(nb => `      <li><a href="${nb.file}">${escapeHtml(nb.name)}</a></li>`)
+    .join("\n");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notebooks</title>
+  <style>
+    body { max-width: 65ch; margin: 3rem auto; padding: 0 1rem; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; color: #1f2937; }
+    h1 { font-size: 1.5em; color: #111827; margin-bottom: 1.5rem; }
+    ul { list-style: none; padding: 0; }
+    li { margin: 0.5rem 0; }
+    a { color: #2563eb; text-decoration: none; font-size: 1.1em; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <h1>Notebooks</h1>
+  <ul>
+${links}
+  </ul>
+</body>
+</html>`;
+}
+
+// Only run CLI when executed directly (not when imported as a library)
+if (import.meta.main) {
+  main();
+}

@@ -14,7 +14,9 @@
     "export:pdf": "deno run -A cli/export.ts -i notebooks/examples/science-examples.notebook.json -o ./export/science-examples.pdf -f pdf",
     "export:pdf:code": "deno run -A cli/export.ts -i notebooks/examples/science-examples.notebook.json -o ./export/science-examples-with-code.pdf -f pdf --show-code",
     "export:page": "deno run -A cli/export.ts --page notebooks/examples/data-dashboard.page.html --page-name 'Data Dashboard' -o ./export/data-dashboard.pdf",
-    "export:pulsar": "deno run -A cli/export.ts --page notebooks/examples/pulsar-signals.page.html --page-name 'Pulsar Signals' -o ./export/pulsar-signals.pdf"
+    "export:pulsar": "deno run -A cli/export.ts --page notebooks/examples/pulsar-signals.page.html --page-name 'Pulsar Signals' -o ./export/pulsar-signals.pdf",
+    "export:html": "deno run -A cli/export.ts --all-notebooks --self-contained -o ./export/",
+    "export:html:clean": "deno run -A -e \"import { clearCache } from './cli/self-contained.ts'; await clearCache();\""
   },
   "imports": {
     "hono": "https://deno.land/x/hono@v3.11.7/mod.ts",

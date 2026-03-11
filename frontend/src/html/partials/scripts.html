@@ -1748,6 +1748,25 @@ Use these task markers:
       });
     },
 
+    // =========== Document Rendering ===========
+
+    // Render document preview with {@variable} support
+    renderDocumentPreview(container) {
+      if (!container || !this.documentContent) {
+        if (container) container.innerHTML = '';
+        return;
+      }
+
+      // Render markdown first, then process variable references
+      const htmlContent = this.renderMarkdown(this.documentContent);
+      const processedContent = this.processVariableReferences(htmlContent);
+
+      container.innerHTML = processedContent;
+
+      // Fill variable placeholders with actual values
+      this.renderVariablePlaceholders(container);
+    },
+
     // =========== Slides Rendering ===========
 
     // Render the current slide into the container
@@ -1854,7 +1873,7 @@ Use these task markers:
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = name.replace(/[^a-z0-9]/gi, '-').toLowerCase() + '.html';
+      a.download = this.slugifyName(name) + '.html';
       a.click();
       URL.revokeObjectURL(url);
     },
@@ -2479,7 +2498,7 @@ Use these task markers:
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = name.replace(/[^a-z0-9]/gi, '-').toLowerCase() + '.html';
+      a.download = this.slugifyName(name) + '.html';
       a.click();
       URL.revokeObjectURL(url);
     },
@@ -2488,6 +2507,69 @@ Use these task markers:
       const div = document.createElement('div');
       div.textContent = str;
       return div.innerHTML;
+    },
+
+    // Clean a name into a safe filename slug
+    slugifyName(name) {
+      return name.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'untitled';
+    },
+
+    // ========== Self-Contained HTML Export (Offline) ==========
+    async exportSelfContainedHtml(type) {
+      const item = this.items.find(i => i.id === this.activeNotebookId);
+      const name = item?.name || 'Untitled';
+
+      // Show a loading indicator
+      const btn = event?.target?.closest?.('button');
+      const origText = btn?.textContent;
+      if (btn) btn.textContent = 'Exporting...';
+
+      try {
+        let body;
+        if (type === 'page') {
+          body = { pageHtml: this.pageContent, pageName: name };
+        } else {
+          // Notebook — send cell data
+          const visibleCells = this.cells.filter(cell => cell.visibility !== 'deactivated');
+          body = {
+            notebook: {
+              name,
+              cells: visibleCells.map(cell => ({
+                id: cell.id,
+                type: cell.type,
+                content: cell.content,
+                order: cell.order,
+                description: cell.description,
+                showDescription: cell.showDescription,
+                visibility: cell.visibility,
+              }))
+            }
+          };
+        }
+
+        const resp = await fetch('/api/export/self-contained', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+
+        const result = await resp.json();
+        if (result.error) throw new Error(result.error);
+
+        // Download the HTML file
+        const blob = new Blob([result.html], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = this.slugifyName(name) + '-offline.html';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error('Self-contained export error:', err);
+        alert('Export failed: ' + err.message);
+      } finally {
+        if (btn && origText) btn.textContent = origText;
+      }
     },
 
     // ========== Cell Export as Image ==========
@@ -5363,9 +5445,9 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       // Check if we're on a page or notebook
       const itemType = this.getItemType(this.activeNotebookId);
 
-      if ((itemType === 'page' && this.pageContent) || (itemType === 'slides' && this.slidesContent)) {
-        // Scan page/slides content for {@variable} patterns
-        const contentToScan = itemType === 'slides' ? this.slidesContent : this.pageContent;
+      if ((itemType === 'page' && this.pageContent) || (itemType === 'slides' && this.slidesContent) || (itemType === 'document' && this.documentContent)) {
+        // Scan page/slides/document content for {@variable} patterns
+        const contentToScan = itemType === 'slides' ? this.slidesContent : itemType === 'document' ? this.documentContent : this.pageContent;
         const pageMatches = contentToScan.match(/\{@([a-zA-Z_][a-zA-Z0-9_]*)\}/g);
         if (pageMatches) {
           pageMatches.forEach(m => {
@@ -5410,7 +5492,7 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
         // Only add if we found a source (otherwise it's truly undefined)
         // For pages, show all missing variables; for notebooks, exclude self-references
-        const isPageOrSlides = itemType === 'page' || itemType === 'slides';
+        const isPageOrSlides = itemType === 'page' || itemType === 'slides' || itemType === 'document';
         if (sourceNotebook && (isPageOrSlides || sourceNotebook !== this.activeNotebookId)) {
           missing.push({
             slug: varName,
@@ -5439,12 +5521,17 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
       console.log('[runMissingVariableSources] All notebooks executed, refreshing page preview');
 
-      // Force re-render of current page to show loaded variables
-      if (this.getItemType(this.activeNotebookId) === 'page') {
-        // Toggle pagePreviewMode to force x-effect to re-run
+      // Force re-render to show loaded variables
+      const currentType = this.getItemType(this.activeNotebookId);
+      if (currentType === 'page') {
         const container = document.querySelector('.page-preview');
         if (container) {
           this.renderPagePreview(container);
+        }
+      } else if (currentType === 'document') {
+        const container = document.querySelector('.document-preview');
+        if (container) {
+          this.renderDocumentPreview(container);
         }
       }
     },
@@ -5488,11 +5575,17 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       try {
         await this.runNotebookInBackground(notebookId);
 
-        // Refresh the page preview to show loaded variables
-        if (this.getItemType(this.activeNotebookId) === 'page') {
+        // Refresh the preview to show loaded variables
+        const currentType = this.getItemType(this.activeNotebookId);
+        if (currentType === 'page') {
           const container = document.querySelector('.page-preview');
           if (container) {
             this.renderPagePreview(container);
+          }
+        } else if (currentType === 'document') {
+          const container = document.querySelector('.document-preview');
+          if (container) {
+            this.renderDocumentPreview(container);
           }
         }
 
