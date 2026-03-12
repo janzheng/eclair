@@ -20,11 +20,13 @@ async function getExportModule() {
 // NotebookExport type definition (matches the export module's type)
 export interface NotebookExport {
   name: string;
+  globalVariables?: Record<string, unknown>;
   cells: Array<{
     id: string;
     type: 'markdown' | 'code' | 'python';
     content: string;
     order: number;
+    name?: string;
     description?: string;
     showDescription?: boolean;
     visibility?: string;
@@ -798,7 +800,13 @@ export function generateSelfContainedHtml(
       }
 
       const cellId = "cell_" + cell.id.replace(/-/g, "_");
-      const escapedContent = cell.content.replace(/<\/script>/gi, "<\\/script>");
+      // Transform @variable references to window._notebook.variable (same as live app's wrapCellCode)
+      let transformedContent = cell.content.replace(/@([a-zA-Z_][a-zA-Z0-9_]*)/g, 'window._notebook.$1');
+      const escapedContent = transformedContent.replace(/<\/script>/gi, "<\\/script>");
+
+      // Determine variable name for storing result (cell.name or slug of cell.id)
+      const varName = cell.name || cell.id.replace(/[^a-zA-Z0-9]/g, '_');
+      const storeResult = `window._notebook['${varName}'] = result;`;
 
       let html = `<div class="cell-block">`;
       if (cell.description && cell.showDescription !== false) {
@@ -809,18 +817,41 @@ export function generateSelfContainedHtml(
       html += `<div id="output-${cell.id}" class="cell-output" data-cell-id="${cell.id}"></div>
 <script type="module">
 await window.celineReady;
-{
+// Chain cells sequentially so @variable references from earlier cells are available
+window._prevCell = window._prevCell.then(async () => {
   const output = document.getElementById("output-${cell.id}");
   const inspector = new window._CelineInspector(output);
   try {
     const result = await (async () => {
 ${escapedContent}
     })();
-    if (result !== undefined) inspector.fulfilled(result, "${cellId}");
+    if (result !== undefined) {
+      // Store result in notebook namespace for @variable references
+      ${storeResult}
+      // Detect arrays of objects → interactive data table
+      if (Array.isArray(result) && result.length > 0 && typeof result[0] === 'object' && result[0] !== null) {
+        const uid = '${cellId}_tbl';
+        window['_d_'+uid] = result;
+        window['_c_'+uid] = Object.keys(result[0]);
+        output.innerHTML = window._exportDataTableHtml('_d_'+uid, '_c_'+uid);
+        if (window.Alpine) window.Alpine.initTree(output);
+      }
+      // Detect plain objects → interactive JSON viewer
+      else if (result && typeof result === 'object' && !(result instanceof Element) && !(result instanceof Node) && !Array.isArray(result)) {
+        const uid = '${cellId}_json';
+        window['_j_'+uid] = result;
+        output.innerHTML = window._exportJsonViewerHtml('_j_'+uid);
+        if (window.Alpine) window.Alpine.initTree(output);
+      }
+      // Everything else (DOM elements, primitives, etc.) → standard inspector
+      else {
+        inspector.fulfilled(result, "${cellId}");
+      }
+    }
   } catch(e) {
     inspector.rejected(e, "${cellId}");
   }
-}
+});
 </script>
 </div>`;
 
@@ -850,45 +881,46 @@ ${inlineHead}
     }
 
     /* ========== Base ========== */
+    /* !important needed to override Tailwind Preflight reset (injected dynamically after these styles) */
     body {
-      max-width: 65ch;
-      margin: 3rem auto;
-      padding: 0 1rem;
-      font-family: system-ui, -apple-system, sans-serif;
-      line-height: 1.75;
-      color: #374151;
+      max-width: 65ch !important;
+      margin: 3rem auto !important;
+      padding: 0 1rem !important;
+      font-family: system-ui, -apple-system, sans-serif !important;
+      line-height: 1.75 !important;
+      color: #374151 !important;
     }
 
     /* ========== Headings ========== */
     h1, h2, h3, h4, h5, h6 {
-      color: #111827;
-      font-weight: 600;
-      line-height: 1.25;
+      color: #111827 !important;
+      font-weight: 600 !important;
+      line-height: 1.25 !important;
       letter-spacing: -0.015em;
     }
-    h1 { font-size: 2.25em; margin-top: 0; margin-bottom: 0.8888889em; }
-    h2 { font-size: 1.5em; margin-top: 1.5em; margin-bottom: 0.75em; padding-bottom: 0.25em; border-bottom: 1px solid #e5e7eb; }
-    h3 { font-size: 1.25em; margin-top: 1.4em; margin-bottom: 0.6em; }
-    h4 { font-size: 1em; margin-top: 1.25em; margin-bottom: 0.5em; }
-    h5, h6 { font-size: 0.875em; margin-top: 1.25em; margin-bottom: 0.4em; }
-    h6 { color: #6b7280; }
-    p { margin-top: 1em; margin-bottom: 1em; }
+    h1 { font-size: 2.25em !important; margin-top: 0 !important; margin-bottom: 0.8888889em !important; }
+    h2 { font-size: 1.5em !important; margin-top: 1.5em !important; margin-bottom: 0.75em !important; padding-bottom: 0.25em; border-bottom: 1px solid #e5e7eb; }
+    h3 { font-size: 1.25em !important; margin-top: 1.4em !important; margin-bottom: 0.6em !important; }
+    h4 { font-size: 1em !important; margin-top: 1.25em !important; margin-bottom: 0.5em !important; }
+    h5, h6 { font-size: 0.875em !important; margin-top: 1.25em !important; margin-bottom: 0.4em !important; }
+    h6 { color: #6b7280 !important; }
+    p { margin-top: 1em !important; margin-bottom: 1em !important; }
     a { color: #2563eb; text-decoration: underline; text-underline-offset: 2px; font-weight: 500; }
     a:hover { color: #1d4ed8; }
-    strong, b { color: #111827; font-weight: 600; }
+    strong, b { color: #111827; font-weight: 600 !important; }
     em, i { font-style: italic; }
     code { color: #1f2937; background-color: #f3f4f6; padding: 0.2em 0.4em; border-radius: 0.25rem; font-size: 0.875em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 500; }
-    pre { color: #e5e7eb; background-color: #1f2937; overflow-x: auto; font-size: 0.875em; line-height: 1.7142857; margin-top: 1.5em; margin-bottom: 1.5em; border-radius: 0.375rem; padding: 0.875em 1.125em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    pre { color: #e5e7eb; background-color: #1f2937; overflow-x: auto; font-size: 0.875em !important; line-height: 1.7142857; margin-top: 1.5em !important; margin-bottom: 1.5em !important; border-radius: 0.375rem; padding: 0.875em 1.125em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
     pre code { background-color: transparent; padding: 0; font-size: inherit; font-weight: normal; color: inherit; border-radius: 0; }
-    blockquote { font-style: italic; color: #6b7280; border-left: 4px solid #e5e7eb; margin-top: 1.25em; margin-bottom: 1.25em; padding-left: 1em; }
-    blockquote p { margin: 0.5em 0; }
-    blockquote p:first-child { margin-top: 0; }
-    blockquote p:last-child { margin-bottom: 0; }
-    hr { border: none; border-top: 1px solid #e5e7eb; margin-top: 2.5em; margin-bottom: 2.5em; }
-    ul, ol { margin-top: 1em; margin-bottom: 1em; padding-left: 1.625em; }
-    ul { list-style-type: disc; }
-    ol { list-style-type: decimal; }
-    li { margin-top: 0.375em; margin-bottom: 0.375em; }
+    blockquote { font-style: italic; color: #6b7280; border-left: 4px solid #e5e7eb; margin-top: 1.25em !important; margin-bottom: 1.25em !important; padding-left: 1em; }
+    blockquote p { margin: 0.5em 0 !important; }
+    blockquote p:first-child { margin-top: 0 !important; }
+    blockquote p:last-child { margin-bottom: 0 !important; }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin-top: 2.5em !important; margin-bottom: 2.5em !important; }
+    ul, ol { margin-top: 1em !important; margin-bottom: 1em !important; padding-left: 1.625em !important; }
+    ul { list-style-type: disc !important; }
+    ol { list-style-type: decimal !important; }
+    li { margin-top: 0.375em !important; margin-bottom: 0.375em !important; }
     ul ul, ul ol, ol ul, ol ol { margin-top: 0.5em; margin-bottom: 0.5em; }
     li::marker { color: #9ca3af; }
     ol > li::marker { color: #6b7280; font-weight: 500; }
@@ -914,11 +946,29 @@ ${inlineHead}
     .markdown-cell > *:first-child { margin-top: 0; }
     .markdown-cell > *:last-child { margin-bottom: 0; }
     .python-placeholder { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 0.5rem; padding: 1rem; margin: 1rem 0; font-family: monospace; font-size: 0.875rem; color: #92400e; }
+    /* Xit-style checkbox items */
+    .xit-item { list-style: none; margin-left: -1.625em; padding-left: 0; }
+    .xit-checkbox { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 600; margin-right: 0.5em; display: inline; }
+    .xit-text { display: inline; }
+    .xit-open .xit-checkbox, .xit-checkbox:not([class*="xit-checkbox-"]) { color: #6b7280; }
+    .xit-checkbox-active { color: #06b6d4 !important; }
+    .xit-text-active { color: #1f2937; }
+    .xit-checkbox-question { color: #eab308 !important; }
+    .xit-text-question { color: #1f2937; }
+    .xit-checkbox-obsolete { color: #9ca3af !important; }
+    .xit-text-obsolete { color: #9ca3af !important; text-decoration: line-through; }
+    .xit-checkbox-done { color: #9ca3af !important; }
+    .xit-text-done { color: #9ca3af !important; text-decoration: line-through; }
+    .table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1.5em 0; border: 1px solid #e5e7eb; border-radius: 0.5rem; }
     ${hideCodeStyle}
   </style>
 </head>
 <body>
 <h1>${escapeHtml(notebook.name)}</h1>
+${notebook.globalVariables && Object.keys(notebook.globalVariables).length > 0 ? `<script>
+// Pre-loaded global variables (cross-notebook references)
+Object.assign(window._notebook, ${JSON.stringify(notebook.globalVariables)});
+</script>` : ''}
 ${cellsHtml}
 </body>
 </html>`;

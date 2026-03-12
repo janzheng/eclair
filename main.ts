@@ -796,10 +796,10 @@ function escapeHtml(str: string): string {
 
 // Export notebook or page as self-contained HTML (works offline)
 app.post("/api/export/self-contained", async (c) => {
-  const { notebook, pageHtml, pageName, showCode = false } = await c.req.json();
+  const { notebook, pageHtml, pageName, slidesHtml, slidesName, showCode = false } = await c.req.json();
 
-  if (!notebook && !pageHtml) {
-    return c.json({ error: "Either notebook or pageHtml required" }, 400);
+  if (!notebook && !pageHtml && !slidesHtml) {
+    return c.json({ error: "Either notebook, pageHtml, or slidesHtml required" }, 400);
   }
 
   try {
@@ -837,8 +837,11 @@ app.post("/api/export/self-contained", async (c) => {
 
     let html: string;
 
-    if (pageHtml) {
-      // Page export — wrap raw page HTML in self-contained template
+    if (slidesHtml) {
+      // Slides export — wrap in self-contained presentation template
+      html = generateSelfContainedSlidesHtml(slidesHtml, slidesName || "Untitled Slides", inlineHead);
+    } else if (pageHtml) {
+      // Page/Document export — wrap raw HTML in self-contained template
       html = generateSelfContainedPageHtml(pageHtml, pageName || "Untitled Page", inlineHead);
     } else {
       // Notebook export — generate from cell data
@@ -862,24 +865,25 @@ function generateSelfContainedPageHtml(pageHtml: string, name: string, inlineHea
   <title>${escapeHtml(name)}</title>
 ${inlineHead}
   <style>
-    body { max-width: 65ch; margin: 3rem auto; padding: 0 1rem; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; color: #1f2937; }
-    h1, h2, h3, h4, h5, h6 { color: #111827; font-weight: 600; line-height: 1.25; }
-    h1 { font-size: 2.25em; margin-top: 0; margin-bottom: 0.889em; }
-    h2 { font-size: 1.5em; margin-top: 2em; margin-bottom: 1em; padding-bottom: 0.3em; border-bottom: 1px solid #e5e7eb; }
-    h3 { font-size: 1.25em; margin-top: 1.6em; margin-bottom: 0.6em; }
-    p { margin-top: 1.25em; margin-bottom: 1.25em; }
+    /* !important needed to override Tailwind Preflight reset (injected dynamically after these styles) */
+    body { max-width: 65ch !important; margin: 3rem auto !important; padding: 0 1rem !important; font-family: system-ui, -apple-system, sans-serif !important; line-height: 1.6 !important; color: #1f2937 !important; }
+    h1, h2, h3, h4, h5, h6 { color: #111827 !important; font-weight: 600 !important; line-height: 1.25 !important; }
+    h1 { font-size: 2.25em !important; margin-top: 0 !important; margin-bottom: 0.889em !important; }
+    h2 { font-size: 1.5em !important; margin-top: 2em !important; margin-bottom: 1em !important; padding-bottom: 0.3em; border-bottom: 1px solid #e5e7eb; }
+    h3 { font-size: 1.25em !important; margin-top: 1.6em !important; margin-bottom: 0.6em !important; }
+    p { margin-top: 1.25em !important; margin-bottom: 1.25em !important; }
     a { color: #2563eb; text-decoration: underline; text-underline-offset: 2px; font-weight: 500; }
     a:hover { color: #1d4ed8; }
-    strong, b { color: #111827; font-weight: 600; }
+    strong, b { color: #111827; font-weight: 600 !important; }
     code { color: #1f2937; background-color: #f3f4f6; padding: 0.2em 0.4em; border-radius: 0.25rem; font-size: 0.875em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
     pre code { background: transparent; padding: 0; font-size: inherit; color: inherit; }
-    pre { color: #e5e7eb; background-color: #1f2937; overflow-x: auto; font-size: 0.875em; line-height: 1.714; margin: 1.714em 0; border-radius: 0.375rem; padding: 0.857em 1.143em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    blockquote { font-style: italic; color: #6b7280; border-left: 4px solid #e5e7eb; margin: 1.6em 0; padding-left: 1em; }
-    hr { border: none; border-top: 1px solid #e5e7eb; margin: 3em 0; }
-    ul, ol { margin: 1.25em 0; padding-left: 1.625em; }
-    ul { list-style-type: disc; }
-    ol { list-style-type: decimal; }
-    li { margin: 0.5em 0; }
+    pre { color: #e5e7eb; background-color: #1f2937; overflow-x: auto; font-size: 0.875em !important; line-height: 1.714; margin: 1.714em 0 !important; border-radius: 0.375rem; padding: 0.857em 1.143em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    blockquote { font-style: italic; color: #6b7280; border-left: 4px solid #e5e7eb; margin: 1.6em 0 !important; padding-left: 1em; }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin: 3em 0 !important; }
+    ul, ol { margin: 1.25em 0 !important; padding-left: 1.625em !important; }
+    ul { list-style-type: disc !important; }
+    ol { list-style-type: decimal !important; }
+    li { margin: 0.5em 0 !important; }
     table { width: 100%; text-align: left; margin: 2em 0; font-size: 0.875rem; border-collapse: collapse; }
     thead th { font-weight: 600; padding: 0.75rem; border-bottom: 2px solid #e5e7eb; }
     tbody td { padding: 0.75rem; border-bottom: 1px solid #e5e7eb; }
@@ -887,10 +891,167 @@ ${inlineHead}
     svg { max-width: 100%; height: auto; }
     .cell-description { background: #f9fafb; border-left: 3px solid #d1d5db; padding: 0.75rem 1rem; margin: 1rem 0; border-radius: 0.25rem; }
     .python-placeholder { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 0.5rem; padding: 1rem; margin: 1rem 0; font-family: monospace; font-size: 0.875rem; color: #92400e; }
+    /* Xit-style checkbox items */
+    .xit-item { list-style: none; margin-left: -1.625em; padding-left: 0; }
+    .xit-checkbox { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 600; margin-right: 0.5em; display: inline; }
+    .xit-text { display: inline; }
+    .xit-open .xit-checkbox, .xit-checkbox:not([class*="xit-checkbox-"]) { color: #6b7280; }
+    .xit-checkbox-active { color: #06b6d4 !important; }
+    .xit-text-active { color: #1f2937; }
+    .xit-checkbox-question { color: #eab308 !important; }
+    .xit-text-question { color: #1f2937; }
+    .xit-checkbox-obsolete { color: #9ca3af !important; }
+    .xit-text-obsolete { color: #9ca3af !important; text-decoration: line-through; }
+    .xit-checkbox-done { color: #9ca3af !important; }
+    .xit-text-done { color: #9ca3af !important; text-decoration: line-through; }
+    /* Table wrapper */
+    .table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1.5em 0; border: 1px solid #e5e7eb; border-radius: 0.5rem; }
   </style>
 </head>
 <body>
 ${pageHtml}
+</body>
+</html>`;
+}
+
+// Helper: wrap slides HTML in self-contained presentation template
+function generateSelfContainedSlidesHtml(slidesHtml: string, name: string, inlineHead: string): string {
+  // Base64-encode the slides HTML to avoid </script> breaking the HTML parser
+  const slidesBase64 = btoa(Array.from(new TextEncoder().encode(slidesHtml), b => String.fromCharCode(b)).join(''));
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(name)}</title>
+${inlineHead}
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #111; color: #fff; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    .slide-viewport { flex: 1; display: flex; align-items: center; justify-content: center; padding: 2rem 4rem; min-height: 0; }
+    .slide-content { width: 100%; max-width: 56rem; background: #fff; color: #111827; border-radius: 0.5rem; padding: 3rem 4rem; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); min-height: 400px; display: flex; flex-direction: column; justify-content: center; font-size: 1.25rem; line-height: 1.5; }
+    .slide-content script { display: none !important; }
+    .slide-content h1 { font-size: 2.5em; font-weight: 700; line-height: 1.15; margin: 0 0 0.4em; color: #111827; letter-spacing: -0.025em; }
+    .slide-content h2 { font-size: 1.75em; font-weight: 600; line-height: 1.2; margin: 0 0 0.4em; color: #1f2937; }
+    .slide-content h3 { font-size: 1.25em; font-weight: 600; line-height: 1.3; margin: 0 0 0.35em; color: #374151; }
+    .slide-content p { font-size: 1.125em; line-height: 1.6; margin: 0 0 0.65em; color: #374151; }
+    .slide-content ul, .slide-content ol { font-size: 1.125em; line-height: 1.6; margin: 0 0 0.65em; padding-left: 1.5em; color: #374151; }
+    .slide-content ul { list-style-type: disc; }
+    .slide-content ol { list-style-type: decimal; }
+    .slide-content li { margin: 0.2em 0; }
+    .slide-content li::marker { color: #9ca3af; }
+    .slide-content code { background: #f3f4f6; padding: 0.1em 0.3em; border-radius: 0.2em; font-size: 0.9em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .slide-content pre { background: #1f2937; color: #e5e7eb; padding: 0.8em; border-radius: 0.3em; overflow-x: auto; font-size: 0.8em; line-height: 1.6; margin: 0.65em 0; }
+    .slide-content pre code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
+    .slide-content img { max-width: 100%; height: auto; border-radius: 0.3em; margin: 0.65em 0; }
+    .slide-content svg { max-width: 100%; height: auto; }
+    .slide-content table { width: 100%; border-collapse: collapse; margin: 0.65em 0; font-size: 1em; }
+    .slide-content th { font-weight: 600; text-align: left; padding: 0.4em 0.6em; border-bottom: 2px solid #e5e7eb; color: #374151; }
+    .slide-content td { padding: 0.4em 0.6em; border-bottom: 1px solid #e5e7eb; }
+    .slide-content strong { font-weight: 600; color: #111827; }
+    .slide-content blockquote { border-left: 3px solid #d1d5db; padding-left: 0.8em; color: #6b7280; font-style: italic; margin: 0.65em 0; }
+    .slide-content.slide-two-column { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5em; align-content: start; }
+    .slide-content.slide-two-column > .col { min-width: 0; }
+    .slide-content.slide-two-column > :not(.col) { grid-column: 1 / -1; }
+    .slide-nav { display: flex; align-items: center; justify-content: center; gap: 1rem; padding: 1rem; background: transparent; }
+    .slide-nav button { background: rgba(255,255,255,0.1); border: none; color: #9ca3af; padding: 0.5rem 1rem; border-radius: 0.375rem; cursor: pointer; font-size: 1rem; }
+    .slide-nav button:hover:not(:disabled) { color: #fff; background: rgba(255,255,255,0.2); }
+    .slide-nav button:disabled { opacity: 0.3; cursor: default; }
+    .slide-counter { color: #9ca3af; font-family: ui-monospace, monospace; font-size: 0.875rem; }
+    .observablehq { margin: 0.65em 0; }
+  </style>
+</head>
+<body>
+  <div class="slide-viewport">
+    <div class="slide-content" id="slide-container"></div>
+  </div>
+  <div class="slide-nav">
+    <button id="prev-btn" onclick="navigateSlide(-1)">&larr; Prev</button>
+    <span class="slide-counter" id="slide-counter">1 / 1</span>
+    <button id="next-btn" onclick="navigateSlide(1)">Next &rarr;</button>
+  </div>
+  <script id="slide-data" type="text/plain">${slidesBase64}</script>
+  <script type="module">
+    await window.celineReady;
+
+    // Monkey-patch celine.cell to bypass Observable runtime scheduling (rAF stalls in exports)
+    if (window._CelineInspector && window.celine) {
+      const origCell = window.celine.cell.bind(window.celine);
+      window.celine.cell = function(name, fn) {
+        const target = document.getElementById(name);
+        if (target && fn && window._CelineInspector) {
+          const inspector = new window._CelineInspector(target);
+          try {
+            const result = fn();
+            if (result && typeof result.then === 'function') {
+              result.then(v => { if (v !== undefined) inspector.fulfilled(v, name); })
+                    .catch(e => inspector.rejected(e, name));
+            } else if (result !== undefined) {
+              inspector.fulfilled(result, name);
+            }
+          } catch(e) { inspector.rejected(e, name); }
+        } else {
+          origCell(name, fn);
+        }
+      };
+    }
+
+    // Decode base64-encoded slide HTML
+    const b64 = document.getElementById('slide-data').textContent.trim();
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const raw = new TextDecoder().decode(bytes);
+    const tmp = document.createElement('div');
+    tmp.innerHTML = raw;
+    const sections = Array.from(tmp.querySelectorAll('section'));
+    if (sections.length === 0) {
+      // If no <section> tags, treat entire content as one slide
+      sections.push(tmp);
+    }
+
+    let currentSlide = 0;
+    const container = document.getElementById('slide-container');
+    const counter = document.getElementById('slide-counter');
+    const prevBtn = document.getElementById('prev-btn');
+    const nextBtn = document.getElementById('next-btn');
+
+    function showSlide(index) {
+      currentSlide = Math.max(0, Math.min(index, sections.length - 1));
+      const section = sections[currentSlide];
+      container.innerHTML = section.innerHTML;
+      container.className = 'slide-content';
+      if (section.dataset?.layout === 'two-column') {
+        container.classList.add('slide-two-column');
+      }
+      counter.textContent = (currentSlide + 1) + ' / ' + sections.length;
+      prevBtn.disabled = currentSlide === 0;
+      nextBtn.disabled = currentSlide >= sections.length - 1;
+
+      // Execute scripts in the slide
+      container.querySelectorAll('script').forEach(oldScript => {
+        const newScript = document.createElement('script');
+        Array.from(oldScript.attributes).forEach(attr => {
+          if (attr.name === 'contenteditable' || attr.name === 'class') return;
+          newScript.setAttribute(attr.name, attr.value);
+        });
+        newScript.textContent = oldScript.textContent;
+        oldScript.parentNode.replaceChild(newScript, oldScript);
+      });
+    }
+
+    window.navigateSlide = function(delta) {
+      showSlide(currentSlide + delta);
+    };
+
+    // Keyboard navigation
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); showSlide(currentSlide + 1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); showSlide(currentSlide - 1); }
+      if (e.key === 'f' || e.key === 'F') { document.documentElement.requestFullscreen?.().catch(() => {}); }
+      if (e.key === 'Escape') { document.exitFullscreen?.().catch(() => {}); }
+    });
+
+    showSlide(0);
+  </script>
 </body>
 </html>`;
 }

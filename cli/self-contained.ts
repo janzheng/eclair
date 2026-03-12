@@ -19,6 +19,22 @@ const UMD_DEPS: Record<string, { url: string; global: string }> = {
     url: "https://cdn.jsdelivr.net/npm/marked@12.0.0/marked.min.js",
     global: "marked",
   },
+  tailwindcss: {
+    url: "https://cdn.tailwindcss.com",
+    global: "tailwind",
+  },
+  iconify: {
+    url: "https://code.iconify.design/3/3.1.1/iconify.min.js",
+    global: "Iconify",
+  },
+  alpineCollapse: {
+    url: "https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.x.x/dist/cdn.min.js",
+    global: "AlpineCollapse",
+  },
+  alpinejs: {
+    url: "https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js",
+    global: "Alpine",
+  },
 };
 
 /** CSS to inline */
@@ -180,6 +196,12 @@ export function generateInlineHead(
       window._celineResolve = resolve;
     });
 
+    // Notebook variable namespace — cells store results here, @variable refs resolve from here
+    window._notebook = {};
+
+    // Sequential cell execution chain — module scripts run async, so we chain them
+    window._prevCell = Promise.resolve();
+
     // Pre-fetched data (embedded at export time)
     window.__prefetchedData = ${JSON.stringify(prefetchedData)};
 
@@ -205,9 +227,214 @@ export function generateInlineHead(
     };
   </script>`;
 
-  // 3. UMD scripts (D3, marked — set window globals automatically)
+  // 3. Interactive component factories + CSS (must be before Alpine.js)
+  const componentScript = `<style>
+    /* Data Table Styles */
+    .data-table-output { font-size: 0.875rem; }
+    .data-table-output .table-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0; gap: 0.5rem; }
+    .data-table-output .search-input { height: 28px; padding: 0.25rem 0.5rem; font-size: 0.75rem; border: 1px solid #d1d5db; border-radius: 0.25rem; outline: none; width: 200px; }
+    .data-table-output .search-input:focus { border-color: #3b82f6; box-shadow: 0 0 0 1px #3b82f6; }
+    .data-table-output .table-container { border: 1px solid #e5e7eb; border-radius: 0.5rem; overflow: hidden; }
+    .data-table-output .table-scroll { max-height: 400px; overflow: auto; }
+    .data-table-output table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; margin: 0 !important; }
+    .data-table-output thead { position: sticky; top: 0; z-index: 10; background: #f9fafb; }
+    .data-table-output th { padding: 0.5rem 0.75rem; text-align: left; font-weight: 500; color: #6b7280; border-bottom: 1px solid #e5e7eb; cursor: pointer; white-space: nowrap; user-select: none; }
+    .data-table-output th:hover { background: #f3f4f6; }
+    .data-table-output th .sort-icon { margin-left: 0.25rem; opacity: 0.5; }
+    .data-table-output th.sorted .sort-icon { opacity: 1; color: #2563eb; }
+    .data-table-output td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #f3f4f6; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .data-table-output td:hover { white-space: normal; word-break: break-word; }
+    .data-table-output tr:hover td { background: #fafafa; }
+    .data-table-output .pagination { display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem; border-top: 1px solid #e5e7eb; background: #f9fafb; font-size: 0.75rem; color: #6b7280; }
+    .data-table-output .pagination button { padding: 0.25rem 0.5rem; border: 1px solid #d1d5db; border-radius: 0.25rem; background: white; font-size: 0.75rem; cursor: pointer; }
+    .data-table-output .pagination button:hover:not(:disabled) { background: #f3f4f6; }
+    .data-table-output .pagination button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .data-table-output .view-toggle { display: flex; border: 1px solid #e5e7eb; border-radius: 0.25rem; overflow: hidden; }
+    .data-table-output .view-toggle button { padding: 0.25rem 0.5rem; border: none; background: white; cursor: pointer; color: #6b7280; display: flex; align-items: center; justify-content: center; }
+    .data-table-output .view-toggle button svg { display: block; }
+    .data-table-output .view-toggle button:hover { background: #f3f4f6; }
+    .data-table-output .view-toggle button.active { background: #dbeafe; color: #2563eb; }
+    /* JSON Viewer Styles */
+    .json-viewer-output { font-size: 0.875rem; }
+    .json-viewer-output .json-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0; }
+    .json-viewer-output .json-container { border: 1px solid #e5e7eb; border-radius: 0.5rem; overflow: hidden; background: #f9fafb; }
+    .json-viewer-output .json-pre { margin: 0 !important; padding: 0.75rem !important; font-family: ui-monospace, monospace !important; font-size: 0.8125rem !important; line-height: 1.5 !important; color: #1f2937 !important; background: #f9fafb !important; overflow: auto; max-height: 400px; }
+    .json-viewer-output .copy-btn { padding: 0.25rem 0.5rem; border: 1px solid #d1d5db; border-radius: 0.25rem; background: white; font-size: 0.75rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; flex-direction: row; }
+    .json-viewer-output .copy-btn:hover { background: #f3f4f6; }
+    /* JSON syntax coloring — matches Monaco json-light theme */
+    .json-key { color: #a31515; }
+    .json-string { color: #0451a5; }
+    .json-number { color: #098658; }
+    .json-boolean { color: #0000ff; }
+    .json-null { color: #0000ff; }
+    .json-bracket { color: #1f2937; }
+    .json-collapsed { color: #9ca3af; font-style: italic; cursor: pointer; }
+    .json-collapsed:hover { color: #6b7280; }
+  </style>
+  <script>
+    /* Interactive component factories for self-contained exports */
+
+    // Data table component (search, sort, pagination, table/JSON toggle)
+    window._dataTableComponent = function(dataVar, colsVar) {
+      return {
+        data: window[dataVar],
+        columns: window[colsVar],
+        viewMode: 'table',
+        searchQuery: '',
+        sortColumn: null,
+        sortDirection: 'asc',
+        currentPage: 0,
+        pageSize: 25,
+        getFilteredData() {
+          var result = this.data;
+          if (this.searchQuery.trim()) {
+            var q = this.searchQuery.toLowerCase();
+            result = result.filter(function(row) {
+              return Object.values(row).some(function(v) { return String(v).toLowerCase().includes(q); });
+            });
+          }
+          if (this.sortColumn) {
+            var col = this.sortColumn;
+            var dir = this.sortDirection;
+            result = result.slice().sort(function(a, b) {
+              var va = a[col], vb = b[col];
+              if (va < vb) return dir === 'asc' ? -1 : 1;
+              if (va > vb) return dir === 'asc' ? 1 : -1;
+              return 0;
+            });
+          }
+          return result;
+        },
+        getPaginatedData() {
+          var start = this.currentPage * this.pageSize;
+          return this.getFilteredData().slice(start, start + this.pageSize);
+        },
+        getTotalPages() {
+          return Math.ceil(this.getFilteredData().length / this.pageSize);
+        },
+        toggleSort(col) {
+          if (this.sortColumn === col) {
+            this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
+          } else {
+            this.sortColumn = col;
+            this.sortDirection = 'asc';
+          }
+        },
+        formatCell(v) {
+          if (v === null || v === undefined) return '';
+          if (typeof v === 'object') return JSON.stringify(v);
+          return String(v);
+        },
+        escapeHtml(str) {
+          var div = document.createElement('div');
+          div.textContent = str;
+          return div.innerHTML;
+        },
+        renderRows() {
+          var self = this;
+          return this.getPaginatedData().map(function(row) {
+            return '<tr>' + self.columns.map(function(col) {
+              return '<td>' + self.escapeHtml(self.formatCell(row[col])) + '</td>';
+            }).join('') + '</tr>';
+          }).join('');
+        },
+        getJsonHtml() {
+          return this._syntaxHighlight(JSON.stringify(this.data, null, 2));
+        },
+        _syntaxHighlight(json) {
+          return json.replace(/("(\\\\u[a-fA-F0-9]{4}|\\\\[^u]|[^\\\\"])*"(\\s*:)?|\\b(true|false|null)\\b|-?\\d+(?:\\.\\d*)?(?:[eE][+\\-]?\\d+)?)/g, function(match) {
+            var cls = 'json-number';
+            if (/^"/.test(match)) {
+              if (/:$/.test(match)) { cls = 'json-key'; match = match.replace(/:$/, ''); return '<span class="' + cls + '">' + match + '</span>:'; }
+              else { cls = 'json-string'; }
+            } else if (/true|false/.test(match)) { cls = 'json-boolean'; }
+            else if (/null/.test(match)) { cls = 'json-null'; }
+            return '<span class="' + cls + '">' + match + '</span>';
+          });
+        },
+        copyJson() {
+          navigator.clipboard.writeText(JSON.stringify(this.data, null, 2));
+        }
+      };
+    };
+
+    // JSON viewer component (syntax highlighting, copy button)
+    window._jsonViewerComponent = function(dataVar) {
+      return {
+        data: window[dataVar],
+        copied: false,
+        getJsonHtml() {
+          return this._syntaxHighlight(JSON.stringify(this.data, null, 2));
+        },
+        _syntaxHighlight(json) {
+          return json.replace(/("(\\\\u[a-fA-F0-9]{4}|\\\\[^u]|[^\\\\"])*"(\\s*:)?|\\b(true|false|null)\\b|-?\\d+(?:\\.\\d*)?(?:[eE][+\\-]?\\d+)?)/g, function(match) {
+            var cls = 'json-number';
+            if (/^"/.test(match)) {
+              if (/:$/.test(match)) { cls = 'json-key'; match = match.replace(/:$/, ''); return '<span class="' + cls + '">' + match + '</span>:'; }
+              else { cls = 'json-string'; }
+            } else if (/true|false/.test(match)) { cls = 'json-boolean'; }
+            else if (/null/.test(match)) { cls = 'json-null'; }
+            return '<span class="' + cls + '">' + match + '</span>';
+          });
+        },
+        copyJson() {
+          var self = this;
+          navigator.clipboard.writeText(JSON.stringify(this.data, null, 2));
+          this.copied = true;
+          setTimeout(function() { self.copied = false; }, 2000);
+        }
+      };
+    };
+
+    // HTML template generators for notebook cell exports (called at runtime)
+    window._exportDataTableHtml = function(dataVar, colsVar) {
+      return '<div class="data-table-output" x-data="_dataTableComponent(\\''+dataVar+'\\',\\''+colsVar+'\\')">' +
+        '<div class="table-toolbar">' +
+          '<div style="display:flex;align-items:center;gap:0.5rem;">' +
+            '<input type="text" class="search-input" placeholder="Search..." x-model="searchQuery" @input="currentPage=0">' +
+            '<span style="font-size:0.75rem;color:#6b7280;" x-text="getFilteredData().length+\\' rows\\'"></span>' +
+          '</div>' +
+          '<div class="view-toggle">' +
+            '<button :class="{active:viewMode===\\'table\\'}" @click="viewMode=\\'table\\'" title="Table view"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></svg></button>' +
+            '<button :class="{active:viewMode===\\'json\\'}" @click="viewMode=\\'json\\'" title="JSON view"><span style="font-size:12px;font-weight:600;">{ }</span></button>' +
+          '</div>' +
+        '</div>' +
+        '<template x-if="viewMode===\\'table\\'">' +
+          '<div class="table-container"><div class="table-scroll"><table>' +
+            '<thead><tr><template x-for="col in columns" :key="col"><th @click="toggleSort(col)" :class="{sorted:sortColumn===col}"><span x-text="col"></span><span class="sort-icon" x-show="sortColumn===col"><span x-show="sortDirection===\\'asc\\'" style="font-size:10px;">&#9650;</span><span x-show="sortDirection===\\'desc\\'" style="font-size:10px;">&#9660;</span></span></th></template></tr></thead>' +
+            '<tbody x-html="renderRows()"></tbody>' +
+          '</table></div>' +
+          '<div class="pagination" x-show="getTotalPages()>1"><span x-text="\\'Page \\'+(currentPage+1)+\\' of \\'+getTotalPages()"></span><div style="display:flex;gap:0.25rem;"><button @click="currentPage=Math.max(0,currentPage-1)" :disabled="currentPage===0">Prev</button><button @click="currentPage=Math.min(getTotalPages()-1,currentPage+1)" :disabled="currentPage>=getTotalPages()-1">Next</button></div></div>' +
+          '</div>' +
+        '</template>' +
+        '<template x-if="viewMode===\\'json\\'">' +
+          '<div class="json-viewer-output"><div class="json-toolbar"><span style="font-size:0.75rem;color:#6b7280;">JSON Object</span><button class="copy-btn" @click="copyJson()"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy</button></div><div class="json-container"><pre class="json-pre" x-html="getJsonHtml()"></pre></div></div>' +
+        '</template>' +
+      '</div>';
+    };
+
+    window._exportJsonViewerHtml = function(dataVar) {
+      return '<div class="json-viewer-output" x-data="_jsonViewerComponent(\\''+dataVar+'\\')">' +
+        '<div class="json-toolbar"><span style="font-size:0.75rem;color:#6b7280;">JSON Object</span>' +
+          '<button class="copy-btn" @click="copyJson()"><span x-show="!copied"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy</span><span x-show="copied" style="color:#059669;">&#10003; Copied</span></button>' +
+        '</div>' +
+        '<div class="json-container"><pre class="json-pre" x-html="getJsonHtml()"></pre></div>' +
+      '</div>';
+    };
+  </script>`;
+
+  // 4. UMD scripts (D3, marked, Tailwind, Alpine.js, etc.)
+  //    Tailwind CDN includes Preflight (CSS reset) which strips heading styles.
+  //    We configure it to disable Preflight so page/notebook template styles aren't overridden.
   const umdBlocks = Object.entries(deps.umdScripts)
-    .map(([name, code]) => `<script>/* ${name} (UMD) */\n${code}\n</script>`)
+    .map(([name, code]) => {
+      let block = `<script>/* ${name} (UMD) */\n${code}\n</script>`;
+      // Insert Tailwind config BEFORE the Tailwind script to disable Preflight
+      if (name === "tailwindcss") {
+        block = `<script>tailwind = { config: { corePlugins: { preflight: false } } };</script>\n` + block;
+      }
+      return block;
+    })
     .join("\n");
 
   // 4. ESM bundle (CelineModule, Plot, htl, Inputs) — loaded via blob URL
@@ -257,7 +484,7 @@ export function generateInlineHead(
     window._celineResolve();
   </script>`;
 
-  return [cssBlocks, prefetchScript, umdBlocks, esmLoaderScript].join("\n");
+  return [cssBlocks, prefetchScript, componentScript, umdBlocks, esmLoaderScript].join("\n");
 }
 
 /**
