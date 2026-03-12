@@ -99,6 +99,15 @@
               Run All
             </button>
 
+            <!-- Download/Export Button (visible in both edit and view mode) -->
+            <button
+              @click="exportSelfContainedHtml('notebook')"
+              class="toolbar-btn"
+              title="Export as HTML"
+            >
+              <span class="iconify" data-icon="lucide:download"></span>
+            </button>
+
             <!-- Settings Button -->
             <button
               @click="toggleRightSidebar()"
@@ -201,6 +210,15 @@
 
             <div class="flex-1"></div>
 
+            <!-- Export as HTML -->
+            <button
+              @click="exportSelfContainedHtml('document')"
+              class="toolbar-btn"
+              title="Export as HTML"
+            >
+              <span class="iconify" data-icon="lucide:download"></span>
+            </button>
+
             <!-- Settings Button -->
             <button
               @click="toggleRightSidebar()"
@@ -223,6 +241,15 @@
             </template>
 
             <div class="flex-1"></div>
+
+            <!-- Export as HTML -->
+            <button
+              @click="exportSelfContainedHtml('slides')"
+              class="toolbar-btn"
+              title="Export as HTML"
+            >
+              <span class="iconify" data-icon="lucide:download"></span>
+            </button>
 
             <!-- Settings Button -->
             <button
