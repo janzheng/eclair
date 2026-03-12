@@ -1,0 +1,121 @@
+{
+  "name": "🧠 Micrograd Neural Network",
+  "order": 7,
+  "autoRun": true,
+  "metadata": {
+    "slug": "micrograd",
+    "autoRun": true,
+    "createdAt": "2026-03-11T00:00:00.000Z"
+  },
+  "cells": [
+    {
+      "id": "cell-title",
+      "type": "markdown",
+      "content": "# Neural Networks with Micrograd\n\nHow do neural networks actually *learn*? Under the hood, it all comes down to one elegant idea: **backpropagation** — computing how much each tiny weight in the network contributed to the overall error, then nudging it in the right direction.\n\n[Micrograd](https://github.com/karpathy/micrograd) is Andrej Karpathy's beautifully minimal implementation of this idea. In just ~100 lines of code, it builds a full **automatic differentiation engine** — the same core algorithm that powers PyTorch, TensorFlow, and every modern deep learning framework. The difference? Micrograd operates on individual scalar values instead of tensors, making every step transparent and easy to follow.\n\nThis notebook ports micrograd from Python to JavaScript so you can experiment with it live. Here's how it works:\n\n1. **The `Value` class** wraps a single number and remembers how it was computed (addition, multiplication, ReLU, etc.). This builds a *computation graph* — a DAG of operations.\n2. **Backpropagation** walks this graph in reverse, applying the chain rule to compute the gradient (derivative) of the loss with respect to every parameter.\n3. **SGD (Stochastic Gradient Descent)** uses those gradients to update each weight, slowly minimizing the loss.\n\nThe result: a network that starts with random weights and gradually learns to draw a **nonlinear decision boundary** separating two classes of points.\n\n> [!INFO]\n> This runs entirely in your browser — no server, no Python, no GPU. The micrograd engine is ~80 lines of JavaScript.\n\nDrag the sliders to configure the network, then hit **Train** to watch it learn.",
+      "order": 0,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-micrograd-engine",
+      "type": "code",
+      "name": "micrograd",
+      "content": "// Micrograd.js — a JS port of Karpathy's autograd engine + neural net\nclass Value {\n  constructor(data, children = [], op = '') {\n    this.data = data;\n    this.grad = 0;\n    this._backward = () => {};\n    this._prev = new Set(children);\n    this._op = op;\n  }\n  add(other) {\n    other = other instanceof Value ? other : new Value(other);\n    const out = new Value(this.data + other.data, [this, other], '+');\n    out._backward = () => { this.grad += out.grad; other.grad += out.grad; };\n    return out;\n  }\n  mul(other) {\n    other = other instanceof Value ? other : new Value(other);\n    const out = new Value(this.data * other.data, [this, other], '*');\n    out._backward = () => { this.grad += other.data * out.grad; other.grad += this.data * out.grad; };\n    return out;\n  }\n  pow(n) {\n    const out = new Value(Math.pow(this.data, n), [this], `**${n}`);\n    out._backward = () => { this.grad += (n * Math.pow(this.data, n - 1)) * out.grad; };\n    return out;\n  }\n  relu() {\n    const out = new Value(this.data < 0 ? 0 : this.data, [this], 'ReLU');\n    out._backward = () => { this.grad += (out.data > 0 ? 1 : 0) * out.grad; };\n    return out;\n  }\n  neg() { return this.mul(-1); }\n  sub(other) { return this.add((other instanceof Value ? other : new Value(other)).neg()); }\n  div(other) { return this.mul((other instanceof Value ? other : new Value(other)).pow(-1)); }\n  backward() {\n    const topo = []; const visited = new Set();\n    const build = (v) => { if (!visited.has(v)) { visited.add(v); for (const c of v._prev) build(c); topo.push(v); } };\n    build(this); this.grad = 1;\n    for (const v of topo.reverse()) v._backward();\n  }\n  toString() { return `Value(data=${this.data.toFixed(4)})`; }\n}\n\nclass Neuron {\n  constructor(nin, nonlin = true) {\n    this.w = Array.from({length: nin}, () => new Value(Math.random() * 2 - 1));\n    this.b = new Value(0);\n    this.nonlin = nonlin;\n  }\n  call(x) {\n    let act = this.b;\n    for (let i = 0; i < this.w.length; i++) act = act.add(this.w[i].mul(x[i]));\n    return this.nonlin ? act.relu() : act;\n  }\n  parameters() { return [...this.w, this.b]; }\n  toString() { return `${this.nonlin ? 'ReLU' : 'Linear'}Neuron(${this.w.length})`; }\n}\n\nclass Layer {\n  constructor(nin, nout, nonlin = true) {\n    this.neurons = Array.from({length: nout}, () => new Neuron(nin, nonlin));\n  }\n  call(x) {\n    const out = this.neurons.map(n => n.call(x));\n    return out.length === 1 ? out[0] : out;\n  }\n  parameters() { return this.neurons.flatMap(n => n.parameters()); }\n  toString() { return `Layer of [${this.neurons.join(', ')}]`; }\n}\n\nclass MLP {\n  constructor(nin, nouts) {\n    const sz = [nin, ...nouts];\n    this.layers = nouts.map((_, i) => new Layer(sz[i], sz[i + 1], i !== nouts.length - 1));\n  }\n  call(x) { let out = x; for (const layer of this.layers) out = layer.call(out); return out; }\n  parameters() { return this.layers.flatMap(l => l.parameters()); }\n  zeroGrad() { for (const p of this.parameters()) p.grad = 0; }\n  toString() { return `MLP of [${this.layers.join(', ')}]`; }\n}\n\nreturn { Value, Neuron, Layer, MLP };",
+      "order": 1,
+      "visibility": "hidden"
+    },
+    {
+      "id": "cell-dataset",
+      "type": "code",
+      "name": "dataset",
+      "content": "// Generate a \"two moons\" dataset (like sklearn.datasets.make_moons)\nfunction makeMoons(n = 100, noise = 0.1) {\n  const X = [], y = [];\n  for (let i = 0; i < n; i++) {\n    const label = i < n / 2 ? 1 : -1;\n    const t = (i % (n / 2)) / (n / 2) * Math.PI;\n    let px, py;\n    if (label === 1) {\n      px = Math.cos(t);\n      py = Math.sin(t);\n    } else {\n      px = 1 - Math.cos(t);\n      py = 1 - Math.sin(t) - 0.5;\n    }\n    px += (Math.random() - 0.5) * noise * 2;\n    py += (Math.random() - 0.5) * noise * 2;\n    X.push([px, py]);\n    y.push(label);\n  }\n  return { X, y };\n}\nconst { X, y } = makeMoons(100, 0.1);\nreturn { X, y, makeMoons };",
+      "order": 2,
+      "visibility": "hidden"
+    },
+    {
+      "id": "cell-scatter",
+      "type": "code",
+      "name": "scatter_plot",
+      "content": "// Scatter plot of the training data\nconst points = @dataset.X.map((p, i) => ({ x: p[0], y: p[1], label: @dataset.y[i] }));\nreturn Plot.plot({\n  width: 400, height: 400,\n  color: { domain: [-1, 1], scheme: \"RdBu\" },\n  marks: [\n    Plot.dot(points, { x: \"x\", y: \"y\", fill: \"label\", r: 4 })\n  ]\n});",
+      "order": 3,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-md-explain",
+      "type": "markdown",
+      "content": "## The Dataset\n\nAbove is a classic **two moons** dataset — 100 points arranged in two interleaving half-circles, labeled +1 (blue) and -1 (red). A simple straight line can't separate them; the decision boundary must be **nonlinear**. This is exactly what neural networks excel at.\n\n## Configure & Train\n\nBuild your network below. **More layers** and **more neurons** give the network more capacity to learn complex boundaries — but too much capacity on too little data can overfit. Try different configurations and see how the decision boundary changes!",
+      "order": 4,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-n-layers",
+      "type": "code",
+      "name": "n_layers",
+      "content": "return Inputs.range([1, 3], { step: 1, value: 2, label: \"Number of layers\" });",
+      "order": 5,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-layer-size",
+      "type": "code",
+      "name": "layer_size",
+      "content": "return Inputs.range([4, 16], { step: 1, value: 12, label: \"Neurons per layer\" });",
+      "order": 6,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-iterations",
+      "type": "code",
+      "name": "iterations",
+      "content": "return Inputs.range([5, 50], { step: 1, value: 20, label: \"Gradient steps\" });",
+      "order": 7,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-train-btn",
+      "type": "code",
+      "name": "train_btn",
+      "content": "return Inputs.button(\"Train\");",
+      "order": 8,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-trainer",
+      "type": "code",
+      "name": "training_result",
+      "content": "// Re-run when train button clicked (we depend on @train_btn)\nconst _ = @train_btn;\nconst { Value, MLP } = @micrograd;\nconst { X, y } = @dataset;\nconst nLayers = Math.round(@n_layers);\nconst layerSz = Math.round(@layer_size);\nconst iters = Math.round(@iterations);\n\n// Build MLP: 2 inputs -> hidden layers -> 1 output\nconst sizes = [...Array(nLayers).fill(layerSz), 1];\nconst model = new MLP(2, sizes);\nconst nParams = model.parameters().length;\nconst modelDesc = model.toString();\n\nconst log = [];\nfor (let k = 0; k < iters; k++) {\n  // Forward pass\n  const scores = X.map(xrow => model.call(xrow.map(v => new Value(v))));\n\n  // SVM max-margin loss\n  const losses = scores.map((s, i) => {\n    const margin = new Value(1).add(new Value(-y[i]).mul(s));\n    return margin.data < 0 ? new Value(0) : margin;\n  });\n  let dataLoss = losses[0];\n  for (let i = 1; i < losses.length; i++) dataLoss = dataLoss.add(losses[i]);\n  dataLoss = dataLoss.mul(1 / losses.length);\n\n  // L2 regularization\n  let regLoss = new Value(0);\n  for (const p of model.parameters()) regLoss = regLoss.add(p.mul(p));\n  regLoss = regLoss.mul(1e-4);\n  const totalLoss = dataLoss.add(regLoss);\n\n  // Accuracy\n  const correct = scores.reduce((acc, s, i) => acc + ((y[i] > 0) === (s.data > 0) ? 1 : 0), 0);\n  const accuracy = correct / scores.length;\n\n  // Backward\n  model.zeroGrad();\n  totalLoss.backward();\n\n  // SGD update\n  const lr = 1.0 - 0.9 * k / iters;\n  for (const p of model.parameters()) p.data -= lr * p.grad;\n\n  log.push({ step: k, loss: totalLoss.data, accuracy: accuracy });\n}\n\nreturn { model, log, nParams, modelDesc, Value };",
+      "order": 9,
+      "visibility": "hidden"
+    },
+    {
+      "id": "cell-training-log",
+      "type": "code",
+      "name": "training_log",
+      "content": "const { log, nParams, modelDesc } = @training_result;\nconst fmt = d => `step ${d.step} loss ${d.loss.toFixed(6)}, accuracy ${(d.accuracy * 100).toFixed(1)}%`;\nconst steps = [];\nif (log.length <= 12) {\n  steps.push(...log.map(fmt));\n} else {\n  steps.push(...log.slice(0, 5).map(fmt));\n  steps.push(`  ... (${log.length - 10} steps omitted)`);\n  steps.push(...log.slice(-5).map(fmt));\n}\nconst lines = [modelDesc, `number of parameters ${nParams}`, ...steps];\nreturn htl.html`<pre style=\"font-family: monospace; font-size: 0.8rem; padding: 0.75rem; background: #f9fafb; border-radius: 8px; border: 1px solid #e5e7eb; white-space: pre-wrap; word-break: break-word; margin: 0;\">${lines.join('\\n')}</pre>`;",
+      "order": 10,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-loss-chart",
+      "type": "code",
+      "name": "loss_chart",
+      "content": "const { log } = @training_result;\nreturn Plot.plot({\n  width: 500, height: 200,\n  y: { label: \"Loss\", grid: true },\n  x: { label: \"Step\" },\n  marks: [\n    Plot.lineY(log, { x: \"step\", y: \"loss\", stroke: \"#6366f1\", strokeWidth: 2 }),\n    Plot.dot(log, { x: \"step\", y: \"loss\", fill: \"#6366f1\", r: 2 })\n  ]\n});",
+      "order": 11,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-decision-boundary",
+      "type": "code",
+      "name": "decision_boundary",
+      "content": "const { model, Value } = @training_result;\nconst { X, y } = @dataset;\n\n// Build a fine grid for smooth decision boundary\nconst W = 450, H = 400;\nconst xMin = -1.5, xMax = 2.5, yMin = -1.5, yMax = 2.0;\nconst res = 80; // grid resolution\nconst xStep = (xMax - xMin) / res;\nconst yStep = (yMax - yMin) / res;\n\n// Compute scores on grid\nconst scores = [];\nfor (let j = 0; j < res; j++) {\n  for (let i = 0; i < res; i++) {\n    const gx = xMin + i * xStep;\n    const gy = yMax - j * yStep; // flip y for canvas\n    const s = model.call([new Value(gx), new Value(gy)]);\n    scores.push(s.data);\n  }\n}\n\n// Render to canvas for smooth heatmap\nconst canvas = document.createElement('canvas');\ncanvas.width = res; canvas.height = res;\nconst ctx = canvas.getContext('2d');\nconst img = ctx.createImageData(res, res);\nfor (let i = 0; i < scores.length; i++) {\n  const t = Math.max(-1, Math.min(1, scores[i])); // clamp to [-1, 1]\n  const idx = i * 4;\n  if (t > 0) {\n    // Positive class: blue-ish (cool)\n    img.data[idx] = Math.round(66 - 40 * t);\n    img.data[idx+1] = Math.round(133 - 60 * t);\n    img.data[idx+2] = Math.round(244);\n    img.data[idx+3] = Math.round(80 + 100 * Math.abs(t));\n  } else {\n    // Negative class: orange/red (warm)\n    img.data[idx] = Math.round(249);\n    img.data[idx+1] = Math.round(115 + 60 * t);\n    img.data[idx+2] = Math.round(22 + 30 * t);\n    img.data[idx+3] = Math.round(80 + 100 * Math.abs(t));\n  }\n}\nctx.putImageData(img, 0, 0);\n\n// Scale up with smooth interpolation\nconst display = document.createElement('canvas');\ndisplay.width = W; display.height = H;\ndisplay.style.borderRadius = '8px';\nconst dctx = display.getContext('2d');\ndctx.imageSmoothingEnabled = true;\ndctx.drawImage(canvas, 0, 0, W, H);\n\n// Draw data points on top\nX.forEach((p, i) => {\n  const px = ((p[0] - xMin) / (xMax - xMin)) * W;\n  const py = ((yMax - p[1]) / (yMax - yMin)) * H;\n  dctx.beginPath();\n  dctx.arc(px, py, 4, 0, Math.PI * 2);\n  dctx.fillStyle = y[i] > 0 ? '#1d4ed8' : '#dc2626';\n  dctx.fill();\n  dctx.strokeStyle = 'white';\n  dctx.lineWidth = 1.5;\n  dctx.stroke();\n});\n\nreturn display;",
+      "order": 12,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-md-how",
+      "type": "markdown",
+      "content": "## What just happened?\n\nYou just trained a neural network from scratch! Here's a recap of every step:\n\n1. **Forward pass** — Each training point is fed through the network. Every neuron computes a weighted sum of its inputs, adds a bias, and applies ReLU (max(0, x)) to introduce nonlinearity. The final layer outputs a single score: positive means class +1, negative means class -1.\n\n2. **Loss computation** — We use an SVM-style *max-margin* loss: the network is penalized when it classifies a point correctly but without enough confidence, plus a small L2 regularization term that keeps weights from growing too large.\n\n3. **Backward pass** — This is the magic. Starting from the loss, micrograd walks the computation graph in reverse and computes the gradient of the loss with respect to *every single weight* in the network. This is the chain rule applied recursively — the same algorithm used in PyTorch.\n\n4. **Parameter update** — Each weight is nudged in the direction that reduces the loss (gradient descent), with a learning rate that decays over time for stability.\n\n5. **Repeat** — Do this for N gradient steps and the network converges to a decision boundary that separates the two classes.\n\n## What's next?\n\n> [!TIP]\n> Try setting **1 layer with 4 neurons** — can the network still learn the boundary? What about **3 layers with 16 neurons** — does it overfit?\n\nThe entire micrograd engine is in the hidden cell above — expand it to read through the `Value`, `Neuron`, `Layer`, and `MLP` classes. It's a complete autograd system in ~80 lines of JavaScript.\n\nFor a deeper dive, check out [Andrej Karpathy's micrograd repo](https://github.com/karpathy/micrograd) and his excellent [YouTube walkthrough](https://www.youtube.com/watch?v=VMj-3S1tku0) building it from scratch.",
+      "order": 13,
+      "visibility": "visible"
+    }
+  ]
+}

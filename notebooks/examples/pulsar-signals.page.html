@@ -186,6 +186,25 @@ celine.cell("pulsar_chart", async () => {
     <li>Try <code>stroke: '#ff6b6b'</code> for a warm red glow</li>
   </ul>
 
+  <h2>Importing Notebook Data</h2>
+
+  <p>
+    Pages can embed computed outputs from any notebook using <code>&#123;@variable&#125;</code> references.
+    For example, if a notebook defines a <code>products</code> cell, you can embed it directly:
+  </p>
+
+  <pre style="background: #1f2937; color: #e5e7eb; padding: 1rem; border-radius: 0.5rem; overflow-x: auto;"><code>&lt;h2&gt;Product Data&lt;/h2&gt;
+&#123;@products&#125;
+
+&lt;h2&gt;A Chart&lt;/h2&gt;
+&#123;@pulsar_chart&#125;</code></pre>
+
+  <div class="tip">
+    <strong>How it works:</strong> Run the source notebook first to populate the variable.
+    Then any page, slide, or document using <code>&#123;@variable_name&#125;</code> will automatically render
+    the output — tables, charts, JSON, or plain text.
+  </div>
+
   <hr>
 
   <p style="color: #6b7280; font-size: 0.875rem;">

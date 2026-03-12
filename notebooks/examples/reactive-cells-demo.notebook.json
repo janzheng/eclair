@@ -1,0 +1,96 @@
+{
+  "name": "⚡ Reactive Cells Demo",
+  "order": 5,
+  "autoRun": true,
+  "metadata": {
+    "slug": "reactive-demo",
+    "autoRun": true,
+    "createdAt": "2026-03-11T00:00:00.000Z"
+  },
+  "cells": [
+    {
+      "id": "cell-react-intro",
+      "type": "markdown",
+      "content": "# ⚡ Reactive Cells Demo\n\nThis notebook demonstrates **reactive cell dependencies**. Cells that use `@variable` references automatically re-execute when upstream cells change.\n\n**How it works:** When you edit and re-run a cell, any cell that depends on it (via `@varname`) will automatically re-execute too. No need to \"Run All\" — the Observable Runtime handles the dependency graph.",
+      "order": 0,
+      "name": "reactive-demo-1",
+      "isCustomName": false
+    },
+    {
+      "id": "cell-react-data",
+      "type": "code",
+      "content": "// Define some source data — try changing these values and re-running!\nconst amplitude = 3;\nconst frequency = 1.5;\nconst points = 100;\n\nreturn { amplitude, frequency, points };",
+      "description": "## 1. Source Data\n\nThis cell defines parameters. Edit the values and press ▶ — all downstream cells update automatically.",
+      "showDescription": true,
+      "order": 1,
+      "name": "params",
+      "isCustomName": true
+    },
+    {
+      "id": "cell-react-wave",
+      "type": "code",
+      "content": "// This cell DEPENDS on @params — it re-runs automatically when params changes\nconst { amplitude, frequency, points } = @params;\n\nconst data = Array.from({ length: points }, (_, i) => {\n  const x = (i / points) * 4 * Math.PI;\n  return { x, y: amplitude * Math.sin(frequency * x) };\n});\n\nreturn Plot.plot({\n  width: 600,\n  height: 240,\n  y: { domain: [-10, 10], label: \"y\" },\n  x: { label: \"x\" },\n  marks: [\n    Plot.ruleY([0], { stroke: \"#e5e7eb\" }),\n    Plot.lineY(data, { x: \"x\", y: \"y\", stroke: \"#4f46e5\", strokeWidth: 2 }),\n  ]\n});",
+      "description": "## 2. Reactive Plot\n\nThis cell uses `@params` — it automatically re-executes when the params cell changes.",
+      "showDescription": true,
+      "order": 2,
+      "name": "wave_plot",
+      "isCustomName": true
+    },
+    {
+      "id": "cell-react-stats",
+      "type": "code",
+      "content": "// This cell also depends on @params — chained reactivity!\nconst { amplitude, frequency } = @params;\n\nconst period = (2 * Math.PI / frequency).toFixed(2);\nconst peakToPeak = (2 * amplitude).toFixed(1);\nconst wavelength = (2 * Math.PI / frequency).toFixed(2);\n\nreturn htl.html`<div style=\"font-family: system-ui; padding: 0.5rem;\">\n  <div style=\"font-size: 1.1rem; font-weight: 600; margin-bottom: 0.5rem;\">\n    y = ${amplitude} × sin(${frequency} × x)\n  </div>\n  <div style=\"display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; font-size: 0.85rem;\">\n    <div style=\"padding: 0.5rem; background: #f0f9ff; border-radius: 6px;\">\n      <div style=\"color: #6b7280;\">Period</div>\n      <div style=\"font-weight: 600;\">${period}</div>\n    </div>\n    <div style=\"padding: 0.5rem; background: #f0fdf4; border-radius: 6px;\">\n      <div style=\"color: #6b7280;\">Peak-to-peak</div>\n      <div style=\"font-weight: 600;\">${peakToPeak}</div>\n    </div>\n    <div style=\"padding: 0.5rem; background: #fefce8; border-radius: 6px;\">\n      <div style=\"color: #6b7280;\">Wavelength</div>\n      <div style=\"font-weight: 600;\">${wavelength}</div>\n    </div>\n  </div>\n</div>`;",
+      "description": "## 3. Computed Stats\n\nAlso depends on `@params` — updates in parallel with the plot.",
+      "showDescription": true,
+      "order": 3,
+      "name": "stats",
+      "isCustomName": true
+    },
+    {
+      "id": "cell-react-chain-md",
+      "type": "markdown",
+      "content": "## 4. Chained Dependencies\n\nCell `derived_data` depends on `@params`. Cell `histogram` depends on `@derived_data`. Changing params cascades through both automatically.",
+      "order": 4,
+      "name": "reactive-demo-5",
+      "isCustomName": false
+    },
+    {
+      "id": "cell-react-derived",
+      "type": "code",
+      "content": "// Generate noisy sine wave data from @params\nconst { amplitude, frequency, points } = @params;\n\nconst data = Array.from({ length: points }, (_, i) => {\n  const x = (i / points) * 4 * Math.PI;\n  const noise = (Math.random() - 0.5) * amplitude * 0.3;\n  return amplitude * Math.sin(frequency * x) + noise;\n});\n\nreturn data;",
+      "description": "Generates noisy sine wave values from `@params`.",
+      "showDescription": true,
+      "order": 5,
+      "name": "derived_data",
+      "isCustomName": true
+    },
+    {
+      "id": "cell-react-histogram",
+      "type": "code",
+      "content": "// Histogram of @derived_data — depends on derived_data, which depends on params\nconst values = @derived_data;\n\nreturn Plot.plot({\n  width: 600,\n  height: 200,\n  x: { label: \"Value\" },\n  y: { label: \"Count\", grid: true },\n  marks: [\n    Plot.rectY({ length: values.length }, Plot.binX({ y: \"count\" }, { x: (_, i) => values[i], fill: \"#8b5cf6\", fillOpacity: 0.7 })),\n    Plot.ruleY([0])\n  ]\n});",
+      "description": "Histogram of values from `@derived_data` — two levels deep in the dependency chain.",
+      "showDescription": true,
+      "order": 6,
+      "name": "histogram",
+      "isCustomName": true
+    },
+    {
+      "id": "cell-react-order-md",
+      "type": "markdown",
+      "content": "## 5. Order Doesn't Matter\n\nThe cell below uses `@stats` which is defined **above** it. With the reactive runtime, cells execute in dependency order (topological sort), not document order. You can rearrange cells freely.",
+      "order": 7,
+      "name": "reactive-demo-8",
+      "isCustomName": false
+    },
+    {
+      "id": "cell-react-summary",
+      "type": "code",
+      "content": "// This cell depends on the params cell\nconst p = @params;\n\nreturn htl.html`<div style=\"padding: 0.75rem; background: #faf5ff; border-radius: 8px; border: 1px solid #e9d5ff; font-size: 0.85rem;\">\n  <strong>Reactive graph working!</strong><br>\n  Currently rendering a sine wave with amplitude=${p.amplitude}, frequency=${p.frequency}, using ${p.points} points.<br>\n  <span style=\"color: #6b7280;\">Try changing the values in the params cell above and re-running it. Everything updates.</span>\n</div>`;",
+      "description": "",
+      "showDescription": false,
+      "order": 8,
+      "name": "summary",
+      "isCustomName": true
+    }
+  ]
+}

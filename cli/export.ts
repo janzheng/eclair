@@ -10,18 +10,30 @@
  */
 
 import { parseArgs } from "@std/cli/parse-args";
-import { join, dirname, basename, extname } from "@std/path";
-import {
-  captureNotebookCells,
-  capturePageAsPdf,
-  exportCellAsImage,
-  closeBrowser,
-  type NotebookExport,
-} from "../src/export/mod.ts";
+import { join, dirname, basename, extname, resolve } from "@std/path";
+
+// Lazy-loaded export module (only needed for image/PDF capture, not for --all-notebooks HTML export)
+async function getExportModule() {
+  return await import("../src/export/mod.ts");
+}
+
+// NotebookExport type definition (matches the export module's type)
+interface NotebookExport {
+  name: string;
+  cells: Array<{
+    id: string;
+    type: 'markdown' | 'code' | 'python';
+    content: string;
+    order: number;
+    description?: string;
+    showDescription?: boolean;
+    visibility?: string;
+  }>;
+}
 
 const args = parseArgs(Deno.args, {
-  string: ["input", "output", "format", "cell", "width", "page", "page-name", "server"],
-  boolean: ["all", "help", "no-caption", "no-title", "show-code"],
+  string: ["input", "output", "format", "cell", "width", "page", "page-name", "server", "root"],
+  boolean: ["all", "help", "no-caption", "no-title", "show-code", "all-notebooks"],
   default: {
     format: "png",
     width: "800",
@@ -36,6 +48,7 @@ const args = parseArgs(Deno.args, {
     a: "all",
     w: "width",
     s: "server",
+    r: "root",
   },
 });
 
@@ -54,6 +67,8 @@ Options:
   -a, --all              Export all cells as separate images
   -w, --width <px>       Output width in pixels (default: 800)
   -s, --server <url>     Server URL for data fetching (default: http://127.0.0.1:8030)
+  -r, --root <path>      Content root directory (for multi-project support)
+  --all-notebooks        Export all notebooks in --root as standalone HTML files
   --no-title             Don't include title in figure
   --no-caption           Don't include caption/description in figure
   --show-code            Show code in PDF export (hidden by default)
@@ -82,12 +97,85 @@ Examples:
 
   # Export cell without decoration
   deno task export -i notebook.json -c cell-1 -o cell.png --no-title --no-caption
+
+  # Export all notebooks from a project as standalone HTML
+  deno task export --all-notebooks --root /path/to/project -o ./export/
 `);
 }
 
 async function main() {
   if (args.help) {
     printHelp();
+    Deno.exit(0);
+  }
+
+  // Handle --all-notebooks: batch export all notebooks as standalone HTML
+  if (args["all-notebooks"]) {
+    const rootDir = args.root ? resolve(Deno.cwd(), args.root) : Deno.cwd();
+    const outputDir = args.output || join(rootDir, "export");
+    const notebooksDir = join(rootDir, "notebooks");
+    const dataDir = join(rootDir, "data");
+    const showCode = args["show-code"] ?? false;
+
+    try {
+      await Deno.stat(notebooksDir);
+    } catch {
+      console.error(`Notebooks directory not found: ${notebooksDir}`);
+      Deno.exit(1);
+    }
+
+    await Deno.mkdir(outputDir, { recursive: true });
+
+    // Scan for all .notebook.json files recursively
+    const notebooks = await scanNotebooks(notebooksDir);
+    if (notebooks.length === 0) {
+      console.log("No notebooks found.");
+      Deno.exit(0);
+    }
+
+    console.log(`Found ${notebooks.length} notebook(s) in ${notebooksDir}`);
+    console.log(`Output: ${outputDir}\n`);
+
+    const exported: Array<{ name: string; file: string }> = [];
+
+    for (const nbPath of notebooks) {
+      try {
+        const text = await Deno.readTextFile(nbPath);
+        const notebook: NotebookExport = JSON.parse(text);
+        const slug = basename(nbPath, ".notebook.json");
+        const htmlFile = `${slug}.html`;
+
+        console.log(`  Exporting: ${notebook.name} → ${htmlFile}`);
+
+        // Extract fetch URLs and pre-fetch from disk
+        const allFetchUrls = new Set<string>();
+        for (const cell of notebook.cells) {
+          if (cell.type === "code") {
+            extractFetchUrls(cell.content).forEach(url => allFetchUrls.add(url));
+          }
+        }
+
+        let prefetchedData: Record<string, unknown> = {};
+        if (allFetchUrls.size > 0) {
+          prefetchedData = await prefetchDataFromDisk([...allFetchUrls], dataDir);
+          console.log(`    Pre-fetched ${Object.keys(prefetchedData).length}/${allFetchUrls.size} data URL(s) from disk`);
+        }
+
+        const html = generateFullPageHtml(notebook, { showCode, prefetchedData });
+        await Deno.writeTextFile(join(outputDir, htmlFile), html);
+        exported.push({ name: notebook.name, file: htmlFile });
+      } catch (error) {
+        console.error(`  Failed to export ${nbPath}:`, (error as Error).message);
+      }
+    }
+
+    // Generate index.html nav page
+    if (exported.length > 0) {
+      const indexHtml = generateIndexHtml(exported);
+      await Deno.writeTextFile(join(outputDir, "index.html"), indexHtml);
+      console.log(`\nCreated: ${join(outputDir, "index.html")} (${exported.length} notebooks)`);
+    }
+
     Deno.exit(0);
   }
 
@@ -119,16 +207,17 @@ async function main() {
       }
 
       const fullHtml = generatePageHtml(pageContent, pageName, { showCode, prefetchedData });
+      const { capturePageAsPdf, closeBrowser } = await getExportModule();
       const pdf = await capturePageAsPdf(fullHtml, { width });
 
       await Deno.writeFile(output, pdf);
       console.log(`Created: ${output} (${pdf.length} bytes)`);
+      await closeBrowser();
       return;
     } catch (error) {
       console.error("Page export failed:", error.message);
+      try { const { closeBrowser } = await getExportModule(); await closeBrowser(); } catch {}
       Deno.exit(1);
-    } finally {
-      await closeBrowser();
     }
   }
 
@@ -175,6 +264,7 @@ async function main() {
 
       // Generate page HTML with pre-fetched data
       const pageHtml = generateFullPageHtml(notebook, { showCode, prefetchedData });
+      const { capturePageAsPdf } = await getExportModule();
       const pdf = await capturePageAsPdf(pageHtml, { width });
 
       await Deno.writeFile(output, pdf);
@@ -184,6 +274,7 @@ async function main() {
       const output = args.output || `${args.cell}.${format}`;
       console.log(`Exporting cell ${args.cell} as ${format}: ${output}`);
 
+      const { exportCellAsImage } = await getExportModule();
       const result = await exportCellAsImage(notebook, args.cell, {
         format,
         width,
@@ -199,6 +290,7 @@ async function main() {
       await Deno.mkdir(outputDir, { recursive: true });
       console.log(`Exporting all cells to: ${outputDir}`);
 
+      const { exportCellAsImage } = await getExportModule();
       const codeCells = notebook.cells.filter(
         (c) => c.type === "code" && c.visibility !== "deactivated"
       );
@@ -228,7 +320,7 @@ async function main() {
     console.error("Export failed:", error.message);
     Deno.exit(1);
   } finally {
-    await closeBrowser();
+    try { const { closeBrowser } = await getExportModule(); await closeBrowser(); } catch {}
   }
 }
 
@@ -778,6 +870,90 @@ function escapeHtml(str: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+/**
+ * Recursively scan a directory for .notebook.json files
+ */
+async function scanNotebooks(dir: string): Promise<string[]> {
+  const results: string[] = [];
+  try {
+    for await (const entry of Deno.readDir(dir)) {
+      const entryPath = join(dir, entry.name);
+      if (entry.isDirectory && !entry.name.startsWith("_") && !entry.name.startsWith(".")) {
+        const nested = await scanNotebooks(entryPath);
+        results.push(...nested);
+      } else if (entry.isFile && entry.name.endsWith(".notebook.json")) {
+        results.push(entryPath);
+      }
+    }
+  } catch {
+    // Directory doesn't exist or isn't readable
+  }
+  results.sort();
+  return results;
+}
+
+/**
+ * Pre-fetch data from disk instead of a running server.
+ * Maps /data/filename.json → reads from dataDir/filename.json
+ */
+async function prefetchDataFromDisk(urls: string[], dataDir: string): Promise<Record<string, unknown>> {
+  const data: Record<string, unknown> = {};
+  for (const url of urls) {
+    // Only handle /data/* URLs
+    const match = url.match(/^\/data\/(.+)$/);
+    if (!match) continue;
+
+    const filename = match[1];
+    // Security: no path traversal
+    if (filename.includes("..") || filename.includes("/")) continue;
+
+    const filePath = join(dataDir, filename);
+    try {
+      const content = await Deno.readTextFile(filePath);
+      if (filename.endsWith(".json")) {
+        data[url] = JSON.parse(content);
+      } else {
+        data[url] = content;
+      }
+    } catch {
+      // File not found, skip
+    }
+  }
+  return data;
+}
+
+/**
+ * Generate a simple index.html nav page linking to all exported notebooks
+ */
+function generateIndexHtml(notebooks: Array<{ name: string; file: string }>): string {
+  const links = notebooks
+    .map(nb => `      <li><a href="${nb.file}">${escapeHtml(nb.name)}</a></li>`)
+    .join("\n");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notebooks</title>
+  <style>
+    body { max-width: 65ch; margin: 3rem auto; padding: 0 1rem; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; color: #1f2937; }
+    h1 { font-size: 1.5em; color: #111827; margin-bottom: 1.5rem; }
+    ul { list-style: none; padding: 0; }
+    li { margin: 0.5rem 0; }
+    a { color: #2563eb; text-decoration: none; font-size: 1.1em; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <h1>Notebooks</h1>
+  <ul>
+${links}
+  </ul>
+</body>
+</html>`;
 }
 
 main();

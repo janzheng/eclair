@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import "@std/dotenv/load";
+import { parseArgs } from "@std/cli/parse-args";
+import { resolve, join } from "@std/path";
 import {
   createProvider,
   parseTemplateResponse,
@@ -8,6 +10,14 @@ import {
 } from "./src/inference.ts";
 import { FetchCache } from "./src/cache/mod.ts";
 import { TaskQueue } from "./src/queue/mod.ts";
+
+// Parse --root flag for multi-project support
+// See docs/multi-project-architecture.md
+const cliArgs = parseArgs(Deno.args, { string: ["root"], alias: { r: "root" } });
+const celineRoot = new URL(".", import.meta.url).pathname;
+const contentRoot = cliArgs.root
+  ? resolve(Deno.cwd(), cliArgs.root) + "/"
+  : celineRoot;
 
 const app = new Hono();
 
@@ -27,9 +37,12 @@ const taskQueue = new TaskQueue({
 
 console.log("[Cache] Initialized with 50MB max size");
 console.log("[Queue] Initialized with concurrency limits");
+if (cliArgs.root) {
+  console.log(`[Root] Serving content from: ${contentRoot}`);
+}
 
-// Path to pre-built frontend HTML
-const indexHtmlPath = new URL("./frontend/index.html", import.meta.url).pathname;
+// Path to pre-built frontend HTML (always from Celine's own directory)
+const indexHtmlPath = join(celineRoot, "frontend/index.html");
 
 // API: Fetch proxy - allows browser to fetch any URL without CORS issues
 // Now with caching and in-flight deduplication
@@ -372,8 +385,11 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
     // Sort entries by name for consistent ordering
     entries.sort((a, b) => a.name.localeCompare(b.name));
 
-    let itemOrder = 0;
+    // Two-pass scan: notebooks first (they have explicit order), then pages/slides/docs
+    // This prevents interleaving when items share the same order numbers
+    let notebookOrder = 0;
 
+    // Pass 1: Directories and notebooks
     for (const entry of entries) {
       const entryPath = `${dirPath}/${entry.name}`;
 
@@ -397,7 +413,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
           id: currentFolderId,
           name: subFolderMeta?.icon ? `${subFolderMeta.icon} ${folderName}` : folderName,
           parentId: parentFolderId,
-          order: subFolderMeta?.order ?? itemOrder++
+          order: subFolderMeta?.order ?? notebookOrder++
         });
 
         // Recurse into subdirectory
@@ -414,7 +430,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
             id: currentItemId,
             name: notebook.name,
             folderId: parentFolderId,
-            order: notebook.order ?? itemOrder++,
+            order: notebook.order ?? notebookOrder++,
             type: 'notebook',
             source: 'filesystem'
           });
@@ -429,8 +445,16 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
         } catch (error) {
           console.error(`Failed to parse notebook ${entryPath}:`, error);
         }
+      }
+    }
 
-      } else if (entry.isFile && entry.name.endsWith('.page.html')) {
+    // Pass 2: Pages, documents, slides (ordered after notebooks, grouped by filename)
+    let contentOrder = 1000; // Start after notebooks so they sort separately
+
+    for (const entry of entries) {
+      const entryPath = `${dirPath}/${entry.name}`;
+
+      if (entry.isFile && entry.name.endsWith('.page.html')) {
         // Parse page file
         try {
           const html = await Deno.readTextFile(entryPath);
@@ -444,7 +468,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
             id: currentItemId,
             name: `📄 ${displayName}`,
             folderId: parentFolderId,
-            order: itemOrder++,
+            order: contentOrder++,
             type: 'page',
             source: 'filesystem'
           });
@@ -472,7 +496,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
             id: currentItemId,
             name: `📝 ${displayName}`,
             folderId: parentFolderId,
-            order: itemOrder++,
+            order: contentOrder++,
             type: 'document',
             source: 'filesystem'
           });
@@ -500,7 +524,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
             id: currentItemId,
             name: `📊 ${displayName}`,
             folderId: parentFolderId,
-            order: itemOrder++,
+            order: contentOrder++,
             type: 'slides',
             source: 'filesystem'
           });
@@ -529,7 +553,7 @@ async function scanNotebooksDir(basePath: string): Promise<NotebookTree> {
 // API: List notebooks from filesystem
 app.get("/api/notebooks", async (c) => {
   try {
-    const notebooksDir = new URL("./notebooks", import.meta.url).pathname;
+    const notebooksDir = join(contentRoot, "notebooks");
 
     // Check if notebooks directory exists
     try {
@@ -603,7 +627,7 @@ async function scanExamplesDir(basePath: string): Promise<ExampleFile[]> {
 // API: List examples from filesystem
 app.get("/api/examples", async (c) => {
   try {
-    const examplesDir = new URL("./examples", import.meta.url).pathname;
+    const examplesDir = join(celineRoot, "examples");
 
     // Check if examples directory exists
     try {
@@ -781,7 +805,7 @@ app.get("/data/:filename", async (c) => {
   }
 
   try {
-    const dataPath = new URL(`./data/${filename}`, import.meta.url).pathname;
+    const dataPath = join(contentRoot, "data", filename);
     const content = await Deno.readTextFile(dataPath);
 
     if (isCsv) {

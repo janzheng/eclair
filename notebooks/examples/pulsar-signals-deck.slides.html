@@ -90,6 +90,18 @@ celine.cell("pulsar_slide_chart", async () => {
 </section>
 
 <section>
+  <h2>Importing Notebook Data</h2>
+  <p>Use <code>&#123;@variable_name&#125;</code> to embed outputs from other notebooks into slides, pages, and documents.</p>
+  <p style="font-size: 0.85em;">This stock dashboard is imported live from the <strong>Stock Charts</strong> notebook:</p>
+  <div style="transform: scale(0.75); transform-origin: top left; max-height: 400px; overflow: hidden; contain: strict; pointer-events: none;">
+    {@cell_stock_5}
+  </div>
+  <p style="font-size: 0.7em; color: #6b7280; margin-top: 0.5em;">
+    Run the Stock Charts notebook first, then this slide renders the output automatically.
+  </p>
+</section>
+
+<section>
   <h1>Thank You</h1>
   <p>Data: Harold D. Craft, Jr. (1970)</p>
   <p>Visualization: Observable Plot ridgeline technique</p>
