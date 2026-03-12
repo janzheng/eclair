@@ -79,11 +79,11 @@
                   Export as JSON
                 </button>
                 <button
-                  @click="exportAsPage(); exportOpen = false"
+                  @click="exportSelfContainedHtml('notebook'); exportOpen = false"
                   class="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 flex items-center gap-2.5 rounded"
                 >
                   <span class="iconify text-gray-500 text-base" data-icon="lucide:file-code"></span>
-                  Export as Page
+                  Export as HTML
                 </button>
               </div>
             </div>
@@ -136,7 +136,7 @@
 
             <!-- Export as HTML -->
             <button
-              @click="exportPageAsHtml()"
+              @click="exportSelfContainedHtml('page')"
               class="toolbar-btn"
               title="Export as HTML"
             >

@@ -1899,7 +1899,7 @@ Use these task markers:
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = name.replace(/[^a-z0-9]/gi, '-').toLowerCase() + '.html';
+      a.download = this.slugifyName(name) + '.html';
       a.click();
       URL.revokeObjectURL(url);
     },
@@ -2542,7 +2542,7 @@ Use these task markers:
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = name.replace(/[^a-z0-9]/gi, '-').toLowerCase() + '.html';
+      a.download = this.slugifyName(name) + '.html';
       a.click();
       URL.revokeObjectURL(url);
     },
@@ -2551,6 +2551,69 @@ Use these task markers:
       const div = document.createElement('div');
       div.textContent = str;
       return div.innerHTML;
+    },
+
+    // Clean a name into a safe filename slug
+    slugifyName(name) {
+      return name.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'untitled';
+    },
+
+    // ========== Self-Contained HTML Export (Offline) ==========
+    async exportSelfContainedHtml(type) {
+      const item = this.items.find(i => i.id === this.activeNotebookId);
+      const name = item?.name || 'Untitled';
+
+      // Show a loading indicator
+      const btn = event?.target?.closest?.('button');
+      const origText = btn?.textContent;
+      if (btn) btn.textContent = 'Exporting...';
+
+      try {
+        let body;
+        if (type === 'page') {
+          body = { pageHtml: this.pageContent, pageName: name };
+        } else {
+          // Notebook — send cell data
+          const visibleCells = this.cells.filter(cell => cell.visibility !== 'deactivated');
+          body = {
+            notebook: {
+              name,
+              cells: visibleCells.map(cell => ({
+                id: cell.id,
+                type: cell.type,
+                content: cell.content,
+                order: cell.order,
+                description: cell.description,
+                showDescription: cell.showDescription,
+                visibility: cell.visibility,
+              }))
+            }
+          };
+        }
+
+        const resp = await fetch('/api/export/self-contained', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+
+        const result = await resp.json();
+        if (result.error) throw new Error(result.error);
+
+        // Download the HTML file
+        const blob = new Blob([result.html], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = this.slugifyName(name) + '-offline.html';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error('Self-contained export error:', err);
+        alert('Export failed: ' + err.message);
+      } finally {
+        if (btn && origText) btn.textContent = origText;
+      }
     },
 
     // ========== Cell Export as Image ==========
