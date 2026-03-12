@@ -313,6 +313,11 @@ function notebookApp() {
     // Global variables - auto-populated from cell outputs across all notebooks
     globalVariables: {},  // { slug: { value, dataType, preview, sourceNotebook, sourceCellId, cellName } }
 
+    // Reactive cell system (Observable Runtime)
+    // NOTE: runtime, module, and cellVariables are stored on window.__notebookReactive
+    // to avoid Alpine.js proxy conflicts with Observable's internal Proxy objects.
+    _reactiveEnabled: true,       // Feature flag (false = legacy sequential execution)
+
     // Computed
     get currentNotebook() {
       if (!this.activeNotebookId) return null;
@@ -1105,6 +1110,7 @@ function notebookApp() {
 
       cell.name = customName;
       cell.isCustomName = true;
+      this._redefineRenamedCell(cellId);
       this.saveToStorage();
     },
 
@@ -1120,7 +1126,27 @@ function notebookApp() {
         const index = this.cells.findIndex(c => c.id === cellId);
         cell.name = `${metadata.slug}-${index + 1}`;
       }
+      this._redefineRenamedCell(cellId);
       this.saveToStorage();
+    },
+
+    // When a cell is renamed or viewof toggled, delete old Runtime variable and re-define
+    _redefineRenamedCell(cellId) {
+      const cv = this._getReactive().cellVariables;
+      if (cv[cellId]) {
+        try { cv[cellId].delete(); } catch (_) {}
+        delete cv[cellId];
+      }
+      // Also clean up viewof value variable if it exists
+      if (cv[cellId + '_value']) {
+        try { cv[cellId + '_value'].delete(); } catch (_) {}
+        delete cv[cellId + '_value'];
+      }
+      // Re-define with new name/mode (will re-trigger dependents)
+      const cell = this.cells.find(c => c.id === cellId);
+      if (cell && cell.status !== 'idle') {
+        this.runCell(cellId);
+      }
     },
 
     // Generate both human-readable name and slug from same random values
@@ -1926,6 +1952,9 @@ Use these task markers:
         }
       }
 
+      // Dispose notebook reactive runtime
+      this._disposeNotebookModule();
+
       // Force all mode templates to unmount before loading the next item.
       // This avoids stale page/document content flashing or sticking during async transitions.
       this.activeNotebookId = null;
@@ -2076,6 +2105,11 @@ Use these task markers:
         this._displayCells = this.cells;  // Sync display cells
         console.log('[selectNotebook] Assigned cells:', this.cells.length);
         this.activeNotebookId = id;
+
+        // Initialize reactive notebook module (Observable Runtime)
+        if (this._reactiveEnabled && window.CelineModule) {
+          this._initNotebookModule();
+        }
 
         // Migrate cell names to use notebook slug (for cells that don't have custom names)
         // This ensures old notebooks with random cell names get proper slug-based names
@@ -2461,6 +2495,16 @@ Use these task markers:
             // Post-process: wrap tables in scrollable container
             renderedMd = renderedMd.replace(/<table>/g, '<div class="table-wrapper"><table>');
             renderedMd = renderedMd.replace(/<\/table>/g, '</table></div>');
+            // Post-process: convert GitHub-style callouts
+            renderedMd = renderedMd.replace(/<blockquote>\s*<p>\s*\[!(NOTE|TIP|INFO|IMPORTANT|WARNING|WARN|CAUTION)\]\s*(?:<br\s*\/?>)?\s*([\s\S]*?)<\/p>\s*<\/blockquote>/gi,
+              (_, kind, body) => {
+                const k = kind.toUpperCase();
+                const type = (k === 'WARN') ? 'WARNING' : k;
+                const icons = { NOTE: '\u{1F4DD}', TIP: '\u{1F4A1}', INFO: '\u{2139}\uFE0F', IMPORTANT: '\u{2757}', WARNING: '\u{26A0}\uFE0F', CAUTION: '\u{1F6D1}' };
+                const title = type.charAt(0) + type.slice(1).toLowerCase();
+                return '<div class="callout callout-' + type.toLowerCase() + '"><p class="callout-title">' + (icons[type] || '') + ' ' + title + '</p><p>' + body.trim() + '</p></div>';
+              }
+            );
           }
           return '<div class="markdown-content">' + renderedMd + '</div>';
         }
@@ -3650,7 +3694,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
         error: null,
         visibility: 'visible',
         name: cellName,
-        isCustomName: false
+        isCustomName: false,
+        viewof: false
       };
 
       if (afterIndex !== null && afterIndex < this.cells.length) {
@@ -3683,6 +3728,12 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
         cell.status = 'idle';
         const outputEl = document.getElementById('output-' + cellId);
         if (outputEl) outputEl.innerHTML = '';
+      }
+
+      // Remove from Observable Runtime (triggers error in dependents)
+      if (this._getReactive().cellVariables[cellId]) {
+        try { this._getReactive().cellVariables[cellId].delete(); } catch (_) {}
+        delete this._getReactive().cellVariables[cellId];
       }
 
       // Dispose Monaco editor
@@ -5195,10 +5246,27 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       console.log('Type:', cell.type);
       console.log('Content preview:', cell.content?.substring(0, 100) + (cell.content?.length > 100 ? '...' : ''));
 
+      const outputEl = document.getElementById('output-' + cellId);
+
+      // Reactive path for browser cells: the Observable Runtime handles
+      // status updates via the observer (pending/fulfilled/rejected callbacks).
+      // We just define the cell and return — no try/catch/finally needed.
+      if (this._reactiveEnabled && this._getReactive().module && cell.type !== 'python') {
+        try {
+          await this.runBrowserCell(cell, outputEl);
+          console.log('[Cell ' + cellId + '] Defined in reactive runtime');
+        } catch (error) {
+          cell.status = 'error';
+          cell.error = error.message;
+          console.error('[Cell ' + cellId + '] Definition error:', error.message);
+        }
+        console.groupEnd();
+        return;
+      }
+
+      // Legacy / Python path: manage status imperatively
       cell.status = 'running';
       cell.error = null;
-
-      const outputEl = document.getElementById('output-' + cellId);
       if (outputEl) outputEl.innerHTML = '';
 
       const startTime = performance.now();
@@ -5242,6 +5310,76 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
     },
 
     async runBrowserCell(cell, outputEl) {
+      // Use reactive Observable Runtime path if enabled
+      if (this._reactiveEnabled && this._getReactive().module) {
+        return this._runBrowserCellReactive(cell, outputEl);
+      }
+      // Legacy sequential execution path
+      return this._runBrowserCellLegacy(cell, outputEl);
+    },
+
+    async _runBrowserCellReactive(cell, outputEl) {
+      const cellName = (cell.name || cell.id).replace(/[^a-zA-Z0-9]/g, '_');
+      const { inputs, cleanedCode } = this._parseCellDependencies(cell.content);
+
+      // Build the definition function body
+      const wrappedBody = this._wrapForRuntime(cleanedCode);
+
+      console.log('[Reactive] Defining cell "' + cellName + '" with inputs:', inputs);
+
+      const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
+      let innerFn;
+      try {
+        // Dependency args come first, then injected globals
+        innerFn = new AsyncFunction(...inputs, 'Plot', 'htl', 'Inputs', 'd3', 'celine', 'notebook', wrappedBody);
+      } catch (syntaxError) {
+        console.error('[Reactive] Syntax error in cell "' + cellName + '":', syntaxError);
+        throw syntaxError;
+      }
+
+      // Bound definition: Runtime calls with dep values, we append globals
+      const self = this;
+      const definition = (...depValues) => {
+        return innerFn(...depValues, window.Plot, window.htl, window.Inputs, window.d3, window.celine, self.getNotebookContext());
+      };
+
+      // Auto-viewof: always define TWO variables for every cell:
+      // 1. "viewof cellName" — the raw result (displayed in output)
+      // 2. "cellName" — the extracted value (what @cellName resolves to)
+      // For DOM Inputs (sliders, etc): cellName = Generators.input(element) (reactive stream)
+      // For plain values: cellName = the raw result (pass-through)
+      const r = this._getReactive();
+
+      // Clean up previous variables
+      if (r.cellVariables[cell.id]) {
+        try { r.cellVariables[cell.id].delete(); } catch (_) {}
+        delete r.cellVariables[cell.id];
+      }
+      if (r.cellVariables[cell.id + '_value']) {
+        try { r.cellVariables[cell.id + '_value'].delete(); } catch (_) {}
+        delete r.cellVariables[cell.id + '_value'];
+      }
+
+      // viewof variable — the raw cell result (displayed via observer)
+      const observer = this._createCellObserver(cell.id);
+      const viewofVar = r.module.variable(observer);
+      viewofVar.define('viewof ' + cellName, inputs, definition);
+      r.cellVariables[cell.id] = viewofVar;
+
+      // Value variable — auto-detects DOM Inputs vs plain values
+      const valueVar = r.module.variable();
+      valueVar.define(cellName, ['viewof ' + cellName], (input) => {
+        // If result is a DOM element with event support, extract reactive value stream
+        if (input && typeof input.addEventListener === 'function' && 'value' in input) {
+          return r.celineInstance.library.Generators.input(input);
+        }
+        // Plain values pass through directly
+        return input;
+      });
+      r.cellVariables[cell.id + '_value'] = valueVar;
+    },
+
+    async _runBrowserCellLegacy(cell, outputEl) {
       // Create a script element to execute the code
       const wrappedCode = this.wrapCellCode(cell);
 
@@ -5315,6 +5453,20 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       // Register as global variable
       this.registerVariable(cell, data.result);
 
+      // Register in Observable Runtime so downstream JS cells can react
+      if (this._reactiveEnabled && this._getReactive().module && data.result !== undefined) {
+        const cellName = (cell.name || cell.id).replace(/[^a-zA-Z0-9]/g, '_');
+        const resultValue = data.result;
+        if (this._getReactive().cellVariables[cell.id]) {
+          // Redefine — triggers downstream re-execution
+          this._getReactive().cellVariables[cell.id].define(cellName, [], () => resultValue);
+        } else {
+          const variable = this._getReactive().module.variable();
+          variable.define(cellName, [], () => resultValue);
+          this._getReactive().cellVariables[cell.id] = variable;
+        }
+      }
+
       // Render result using smart output detection
       if (outputEl) {
         if (data.raw) {
@@ -5375,6 +5527,139 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       // Wrap simple expressions
       return 'return (async () => { ' + content + ' })()';
     },
+
+    // ========== Reactive Cell System (Observable Runtime) ==========
+    // IMPORTANT: Observable Runtime objects (module, runtime, variables) are stored
+    // on window.__notebookReactive instead of `this` to avoid Alpine.js reactive
+    // proxy wrapping. Alpine's Proxy conflicts with Observable's internal Proxy
+    // on the _scope property, causing "read-only non-configurable" errors.
+
+    _getReactive() {
+      if (!window.__notebookReactive) {
+        window.__notebookReactive = { runtime: null, module: null, cellVariables: {}, celineInstance: null };
+      }
+      return window.__notebookReactive;
+    },
+
+    _initNotebookModule() {
+      const r = this._getReactive();
+
+      // Dispose previous runtime
+      if (r.runtime) {
+        try { r.runtime.dispose(); } catch (_) {}
+      }
+      r.cellVariables = {};
+      r.module = null;
+      r.runtime = null;
+
+      if (!window.CelineModule) {
+        console.warn('[Reactive] CelineModule not loaded, falling back to legacy execution');
+        return;
+      }
+
+      // Create a new CelineModule which bundles its own Runtime + Module
+      const celineInstance = window.CelineModule.usingNewObservableRuntimeAndModule(document);
+      r.celineInstance = celineInstance;  // Store for library access (Generators.input)
+      r.module = celineInstance.module;
+      r.runtime = celineInstance.module._runtime;
+
+      // Inject cross-notebook variables as definitions so @refs resolve
+      for (const [slug, variable] of Object.entries(this.globalVariables)) {
+        if (variable.sourceNotebook !== this.activeNotebookId) {
+          const val = variable.value;
+          r.module.variable().define(slug, [], () => val);
+        }
+      }
+
+      console.log('[Reactive] Notebook module initialized for', this.activeNotebookId);
+    },
+
+    _disposeNotebookModule() {
+      const r = this._getReactive();
+      if (r.runtime) {
+        try { r.runtime.dispose(); } catch (_) {}
+      }
+      r.cellVariables = {};
+      r.celineInstance = null;
+      r.module = null;
+      r.runtime = null;
+    },
+
+    _parseCellDependencies(content) {
+      // Strip comments and string literals before scanning for @refs
+      const stripped = content
+        .replace(/\/\/.*$/gm, '')           // single-line comments
+        .replace(/\/\*[\s\S]*?\*\//g, '')   // multi-line comments
+        .replace(/"(?:[^"\\]|\\.)*"/g, '')  // double-quoted strings
+        .replace(/'(?:[^'\\]|\\.)*'/g, '')  // single-quoted strings
+        .replace(/`(?:[^`\\]|\\.)*`/g, ''); // template literals (simple)
+
+      const refs = new Set();
+      const regex = /@([a-zA-Z_][a-zA-Z0-9_]*)/g;
+      let match;
+      while ((match = regex.exec(stripped)) !== null) {
+        refs.add(match[1]);
+      }
+      // Replace @var with just var in the actual code (Runtime passes them as function args)
+      const cleanedCode = content.replace(/@([a-zA-Z_][a-zA-Z0-9_]*)/g, '$1');
+      return { inputs: [...refs], cleanedCode };
+    },
+
+    _createCellObserver(cellId) {
+      const self = this;
+      return {
+        pending() {
+          const cell = self.cells.find(c => c.id === cellId);
+          if (!cell) return;
+          cell.status = 'running';
+          cell.error = null;
+          const outputEl = document.getElementById('output-' + cellId);
+          if (outputEl) outputEl.innerHTML = '';
+        },
+        fulfilled(value) {
+          const cell = self.cells.find(c => c.id === cellId);
+          if (!cell) return;
+          cell.status = 'success';
+          cell.result = value;
+          self.registerVariable(cell, value);
+          const outputEl = document.getElementById('output-' + cellId);
+          if (value !== undefined && outputEl) {
+            self.renderSmartOutput(outputEl, value, cell);
+          }
+        },
+        rejected(error) {
+          const cell = self.cells.find(c => c.id === cellId);
+          if (!cell) return;
+          cell.status = 'error';
+          cell.error = error?.message || String(error);
+
+          // Check if this is a missing @variable error (e.g. "notebook.products is not defined" or "products is not defined")
+          cell.missingVariable = null;
+          const notDefinedMatch = cell.error.match(/^(?:notebook\.)?(\w+) is not defined$/);
+          if (notDefinedMatch) {
+            const varName = notDefinedMatch[1];
+            const missing = self.getMissingVariables().find(v => v.slug === varName);
+            if (missing) {
+              cell.missingVariable = missing;
+            }
+          }
+
+          console.error('[Reactive] Cell', cellId, 'rejected:', error);
+        }
+      };
+    },
+
+    _wrapForRuntime(content) {
+      content = content.trim();
+      // If already uses celine.cell pattern, execute as-is
+      if (content.includes('celine.cell(')) return content;
+      // If starts with return, execute as-is
+      if (content.startsWith('return ')) return content;
+      // Wrap simple expressions
+      return 'return (async () => { ' + content + ' })()';
+    },
+
+    // ========== End Reactive Cell System ==========
 
     // Variable system helpers
     registerVariable(cell, value) {
@@ -5602,6 +5887,44 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       }
     },
 
+    // Run source notebook for a missing variable, then re-run the failed cell
+    async runSourceAndRerunCell(notebookId, cellId, buttonEl) {
+      if (buttonEl) {
+        buttonEl.disabled = true;
+        buttonEl.innerHTML = '<span class="iconify animate-spin" data-icon="lucide:loader-2"></span> Loading...';
+      }
+
+      try {
+        await this.runNotebookInBackground(notebookId);
+
+        // Inject newly loaded global variables into the existing reactive module
+        const r = this._getReactive();
+        if (r.module) {
+          for (const [slug, variable] of Object.entries(this.globalVariables)) {
+            if (variable.sourceNotebook !== this.activeNotebookId) {
+              const val = variable.value;
+              r.module.variable().define(slug, [], () => val);
+            }
+          }
+        }
+
+        // Re-run the failed cell
+        const cell = this.cells.find(c => c.id === cellId);
+        if (cell) {
+          await this.runCell(cellId);
+        }
+
+        this.showToast('Variable loaded!');
+      } catch (error) {
+        console.error('[runSourceAndRerunCell] Error:', error);
+        this.showToast('Error loading variable');
+        if (buttonEl) {
+          buttonEl.disabled = false;
+          buttonEl.innerHTML = '<span class="iconify" data-icon="lucide:play"></span> Run source';
+        }
+      }
+    },
+
     // Execute a single cell without DOM rendering
     async runCellInBackground(cell, notebookId) {
       console.log('[runCellInBackground] Executing cell', cell.id, 'from notebook', notebookId);
@@ -5691,6 +6014,25 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
     },
 
     async runAllCells() {
+      if (this._reactiveEnabled && window.CelineModule) {
+        // Reset the notebook module for a clean reactive graph
+        this._initNotebookModule();
+
+        // Define all active cells — Runtime handles execution order via DAG
+        const activeCells = this.cells.filter(c =>
+          (c.type === 'code' || c.type === 'server' || c.type === 'python') &&
+          c.visibility !== 'deactivated'
+        );
+
+        for (const cell of activeCells) {
+          await this.runCell(cell.id);
+        }
+
+        console.log('[Reactive] All cells defined, Runtime executing in dependency order');
+        return;
+      }
+
+      // Legacy sequential execution
       for (const cell of this.cells.filter(c =>
         (c.type === 'code' || c.type === 'server' || c.type === 'python') &&
         c.visibility !== 'deactivated'
@@ -5741,6 +6083,18 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
         // Post-process: wrap tables in scrollable container
         html = html.replace(/<table>/g, '<div class="table-wrapper"><table>');
         html = html.replace(/<\/table>/g, '</table></div>');
+
+        // Post-process: convert GitHub-style callouts  > [!NOTE], > [!TIP], > [!INFO], > [!WARNING], > [!CAUTION], > [!IMPORTANT]
+        // Match the full blockquote containing a callout marker and replace it as a whole
+        html = html.replace(/<blockquote>\s*<p>\s*\[!(NOTE|TIP|INFO|IMPORTANT|WARNING|WARN|CAUTION)\]\s*(?:<br\s*\/?>)?\s*([\s\S]*?)<\/p>\s*<\/blockquote>/gi,
+          (_, kind, body) => {
+            const k = kind.toUpperCase();
+            const type = (k === 'WARN') ? 'WARNING' : k;
+            const icons = { NOTE: '\u{1F4DD}', TIP: '\u{1F4A1}', INFO: '\u{2139}\uFE0F', IMPORTANT: '\u{2757}', WARNING: '\u{26A0}\uFE0F', CAUTION: '\u{1F6D1}' };
+            const title = type.charAt(0) + type.slice(1).toLowerCase();
+            return '<div class="callout callout-' + type.toLowerCase() + '"><p class="callout-title">' + (icons[type] || '') + ' ' + title + '</p><p>' + body.trim() + '</p></div>';
+          }
+        );
 
         // Post-process: convert xit placeholders to styled HTML
         html = html.split(XIT_OPEN).join('<span class="xit-checkbox">[ ]</span><span class="xit-text xit-text-open">');

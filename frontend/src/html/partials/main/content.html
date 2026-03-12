@@ -467,7 +467,22 @@
                           :id="'output-' + cell.id"
                         ></div>
                         <template x-if="cell && cell.error">
-                          <div class="cell-error" x-text="cell.error"></div>
+                          <div class="cell-error">
+                            <template x-if="cell.missingVariable">
+                              <div class="cell-error-missing-var">
+                                <span class="iconify" data-icon="lucide:alert-triangle" style="color: #f59e0b; flex-shrink: 0;"></span>
+                                <span><code x-text="'@' + cell.missingVariable.slug"></code> is not loaded yet</span>
+                                <button class="cell-error-run-btn"
+                                  @click="runSourceAndRerunCell(cell.missingVariable.sourceNotebook, cell.id, $el)">
+                                  <span class="iconify" data-icon="lucide:play"></span>
+                                  Run source
+                                </button>
+                              </div>
+                            </template>
+                            <template x-if="!cell.missingVariable">
+                              <span x-text="cell.error"></span>
+                            </template>
+                          </div>
                         </template>
                       </div>
                     </template>
@@ -515,7 +530,22 @@
                           :id="'output-' + cell.id"
                         ></div>
                         <template x-if="cell && cell.error">
-                          <div class="cell-error" x-text="cell.error"></div>
+                          <div class="cell-error">
+                            <template x-if="cell.missingVariable">
+                              <div class="cell-error-missing-var">
+                                <span class="iconify" data-icon="lucide:alert-triangle" style="color: #f59e0b; flex-shrink: 0;"></span>
+                                <span><code x-text="'@' + cell.missingVariable.slug"></code> is not loaded yet</span>
+                                <button class="cell-error-run-btn"
+                                  @click="runSourceAndRerunCell(cell.missingVariable.sourceNotebook, cell.id, $el)">
+                                  <span class="iconify" data-icon="lucide:play"></span>
+                                  Run source
+                                </button>
+                              </div>
+                            </template>
+                            <template x-if="!cell.missingVariable">
+                              <span x-text="cell.error"></span>
+                            </template>
+                          </div>
                         </template>
                       </div>
                     </template>

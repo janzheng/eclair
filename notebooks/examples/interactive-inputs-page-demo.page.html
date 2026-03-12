@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Interactive Inputs Page Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://esm.sh/jsr/@celine/celine@4.1.0/cell.css" />
+  <script>
+    window.celineReady = new Promise(resolve => {
+      window._celineResolve = resolve;
+    });
+  </script>
+  <script type="module">
+    import { CelineModule } from 'https://esm.sh/jsr/@celine/celine@4.1.0';
+    import * as htl from 'https://esm.run/htl@0.3.1';
+    import * as Plot from 'https://esm.run/@observablehq/plot@0.6.16';
+    import * as Inputs from 'https://esm.run/@observablehq/inputs@0.12.0';
+    import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
+    window.htl = htl;
+    window.Plot = Plot;
+    window.Inputs = Inputs;
+    window.d3 = d3;
+    window.CelineModule = CelineModule;
+    window.celine = CelineModule.usingNewObservableRuntimeAndModule(document);
+    window._celineResolve();
+    window.dispatchEvent(new CustomEvent('celine-ready'));
+  </script>
+  <style>
+    body {
+      max-width: 72ch;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #1a1a1a;
+      line-height: 1.6;
+    }
+    h1 { font-size: 1.8rem; font-weight: 700; margin-bottom: 0.5rem; }
+    h2 { font-size: 1.3rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.5rem; color: #333; }
+    p { margin-bottom: 1rem; color: #555; }
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 1.5rem;
+      margin: 1.5rem 0;
+      background: #fafafa;
+    }
+    .output-section {
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 1.5rem;
+      margin: 1rem 0;
+      background: white;
+    }
+    .output-section h3 {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #9ca3af;
+      margin-bottom: 0.75rem;
+    }
+    code { background: #f3f4f6; padding: 0.15em 0.4em; border-radius: 3px; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+
+<h1>Interactive Inputs Demo</h1>
+<p>
+  Drag the sliders and pick a color below. Every visualization updates instantly &mdash;
+  powered by <a href="https://maxbo.me/celine/">Celine</a> and the
+  <a href="https://github.com/observablehq/runtime">Observable Runtime</a>.
+</p>
+
+<!-- ============================================================ -->
+<h2>Controls</h2>
+<div class="controls">
+  <script type="module">
+await celineReady;
+celine.viewof("amplitude", () => {
+  return Inputs.range([0, 10], { value: 3, step: 0.1, label: "Amplitude" });
+});
+  </script>
+  <div id="viewof amplitude"></div>
+
+  <script type="module">
+await celineReady;
+celine.viewof("frequency", () => {
+  return Inputs.range([0.5, 5], { value: 1.5, step: 0.1, label: "Frequency" });
+});
+  </script>
+  <div id="viewof frequency"></div>
+
+  <script type="module">
+await celineReady;
+celine.viewof("color", () => {
+  return Inputs.color({ label: "Wave color", value: "#4f46e5" });
+});
+  </script>
+  <div id="viewof color"></div>
+
+  <script type="module">
+await celineReady;
+celine.viewof("num_points", () => {
+  return Inputs.select([50, 100, 200, 500], { value: 200, label: "Points" });
+});
+  </script>
+  <div id="viewof num_points"></div>
+</div>
+
+<!-- ============================================================ -->
+<h2>Reactive Outputs</h2>
+
+<div class="output-section">
+  <h3>Equation</h3>
+  <script type="module">
+await celineReady;
+celine.cell("equation", ["amplitude", "frequency"], (a, f) => {
+  return htl.html`<div style="font-size: 1.1rem; padding: 0.25rem 0;">
+    <strong>y = ${a.toFixed(1)} &times; sin(${f.toFixed(1)} &times; x)</strong>
+    <span style="color: #6b7280; font-size: 0.85rem; margin-left: 1rem;">
+      Period: ${(2 * Math.PI / f).toFixed(2)} &middot;
+      Peak-to-peak: ${(2 * a).toFixed(1)}
+    </span>
+  </div>`;
+});
+  </script>
+  <div id="equation"></div>
+</div>
+
+<div class="output-section">
+  <h3>Sine Wave</h3>
+  <script type="module">
+await celineReady;
+celine.cell("wave", ["amplitude", "frequency", "color", "num_points"], (a, f, c, n) => {
+  const data = Array.from({ length: n }, (_, i) => {
+    const x = (i / n) * 4 * Math.PI;
+    return { x, y: a * Math.sin(f * x) };
+  });
+  return Plot.plot({
+    width: 640,
+    height: 260,
+    y: { domain: [-10, 10], label: "y" },
+    x: { label: "x" },
+    marks: [
+      Plot.ruleY([0], { stroke: "#e5e7eb" }),
+      Plot.lineY(data, { x: "x", y: "y", stroke: c, strokeWidth: 2 }),
+    ]
+  });
+});
+  </script>
+  <div id="wave"></div>
+</div>
+
+<!-- ============================================================ -->
+<h2>Chained Dependencies</h2>
+<p>
+  The histogram depends on <code>noisy_data</code>, which depends on the sliders.
+  Moving any slider cascades through the chain.
+</p>
+
+<script type="module">
+await celineReady;
+celine.silentCell("noisy_data", ["amplitude", "frequency", "num_points"], (a, f, n) => {
+  return Array.from({ length: n }, (_, i) => {
+    const x = (i / n) * 4 * Math.PI;
+    const noise = (Math.random() - 0.5) * a * 0.3;
+    return a * Math.sin(f * x) + noise;
+  });
+});
+</script>
+
+<div class="output-section">
+  <h3>Value Distribution</h3>
+  <script type="module">
+await celineReady;
+celine.cell("histogram", ["noisy_data"], (values) => {
+  return Plot.plot({
+    width: 640,
+    height: 200,
+    x: { label: "Value" },
+    y: { label: "Count", grid: true },
+    marks: [
+      Plot.rectY({ length: values.length }, Plot.binX({ y: "count" }, {
+        x: (_, i) => values[i], fill: "#8b5cf6", fillOpacity: 0.7
+      })),
+      Plot.ruleY([0])
+    ]
+  });
+});
+  </script>
+  <div id="histogram"></div>
+</div>
+
+<!-- ============================================================ -->
+<h2>Mutable State</h2>
+<p>
+  <code>celine.mutable()</code> creates imperative state that propagates reactively.
+  Click the buttons &mdash; the display updates automatically.
+</p>
+
+<div id="mutable_buttons" style="margin: 1rem 0;"></div>
+<div id="counter_display"></div>
+
+<script type="module">
+try {
+  await celineReady;
+  console.log("[page] celineReady resolved, celine:", !!celine);
+
+  const counter = celine.silentMutable("counter", 0);
+  console.log("[page] counter mutable created:", counter);
+
+  // Build buttons directly in the DOM
+  const controlsEl = document.getElementById("mutable_buttons");
+  console.log("[page] controlsEl:", controlsEl);
+
+  if (controlsEl) {
+    const btnStyle = "padding: 0.5rem 1rem; border: 1px solid #d1d5db; border-radius: 6px; background: white; font-size: 0.85rem; cursor: pointer; font-family: inherit;";
+    const btn = (label, fn) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.setAttribute("style", btnStyle);
+      b.onmouseover = () => b.style.background = "#f3f4f6";
+      b.onmouseout = () => b.style.background = "white";
+      b.onclick = fn;
+      return b;
+    };
+    const div = document.createElement("div");
+    div.setAttribute("style", "display: flex; gap: 0.5rem;");
+    div.appendChild(btn("Increment", () => ++counter.value));
+    div.appendChild(btn("Decrement", () => --counter.value));
+    div.appendChild(btn("Reset", () => counter.value = 0));
+    controlsEl.appendChild(div);
+    console.log("[page] buttons appended");
+  }
+
+  celine.cell("counter_display", ["counter"], (count) => {
+    const bar = "\u2588".repeat(Math.abs(count));
+    const sign = count >= 0 ? "+" : "\u2212";
+    return htl.html`<div style="font-family: monospace; font-size: 1.2rem;">
+      <span style="color: ${count >= 0 ? '#059669' : '#dc2626'};">${sign}${Math.abs(count)}</span>
+      <span style="color: ${count >= 0 ? '#059669' : '#dc2626'}; opacity: 0.4;"> ${bar}</span>
+    </div>`;
+  });
+} catch (e) {
+  console.error("[page] Mutable section error:", e);
+}
+</script>
+
+<hr style="margin: 3rem 0; border-color: #e5e7eb;">
+<p style="font-size: 0.8rem; color: #9ca3af;">
+  Built with <a href="https://maxbo.me/celine/">@celine/celine</a> &middot;
+  Observable Runtime handles the dependency DAG, topological sorting, and automatic re-execution.
+</p>
+
+</body>
+</html>
