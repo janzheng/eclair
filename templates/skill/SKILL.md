@@ -1,9 +1,9 @@
 ---
-name: celine-notebook
-description: Edit, validate, and extend Celine lab notebooks. Prefer data-backed updates to existing notebooks over creating new ones.
+name: eclair
+description: Edit, validate, and extend Eclair lab notebooks. Prefer data-backed updates to existing notebooks over creating new ones.
 ---
 
-# Celine Lab Notebook Skill
+# Eclair Lab Notebook Skill
 
 ## Use this skill when
 
@@ -22,7 +22,7 @@ description: Edit, validate, and extend Celine lab notebooks. Prefer data-backed
 
 ## Required read-first files
 
-1. `celine.config.ts` (if present — project metadata and policies)
+1. `eclair.config.ts` (if present — project metadata and policies)
 2. `deno.json` (available tasks)
 3. Project data files in `data/` directory
 
@@ -50,13 +50,13 @@ description: Edit, validate, and extend Celine lab notebooks. Prefer data-backed
 
 ```bash
 # Start dev server
-deno task celine:dev
+deno task eclair:dev
 
 # Export all notebooks as self-contained HTML
-deno task celine:export
+deno task eclair:export
 
 # Export one notebook to images
-deno run -A $CELINE_PATH/cli/export.ts -i notebooks/<topic>/<name>.notebook.json --all -o .context/renders/ --no-title --no-caption
+deno run -A $ECLAIR_PATH/cli/export.ts -i notebooks/<topic>/<name>.notebook.json --all -o .context/renders/ --no-title --no-caption
 ```
 
 ### Tier 2 (Runtime Only) projects
@@ -72,7 +72,7 @@ deno run -A $CELINE_PATH/cli/export.ts -i notebooks/<topic>/<name>.notebook.json
 ./export.sh
 
 # Or manually
-deno run -A $CELINE_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/
+deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/
 ```
 
 ## Notebook format reference

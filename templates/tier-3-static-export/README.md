@@ -1,12 +1,12 @@
 # Tier 3: Static Export Template
 
-Generate self-contained HTML files from Celine notebooks.
+Generate self-contained HTML files from Eclair notebooks.
 
 ## Quick start
 
 ```bash
-# Set CELINE_PATH
-export CELINE_PATH=/path/to/celine-notebook
+# Set ECLAIR_PATH
+export ECLAIR_PATH=/path/to/eclair
 
 # Make executable
 chmod +x export.sh
@@ -25,7 +25,7 @@ Output goes to `./export/`. Open `export/index.html` in a browser.
 
 ## Requirements
 
-- `CELINE_PATH` set to canonical Celine Notebook directory
+- `ECLAIR_PATH` set to canonical Eclair directory
 - Notebooks in `./notebooks/` (standard `.notebook.json` format)
 - Data files in `./data/` (referenced by notebook cells via `fetch('/data/...')`)
 

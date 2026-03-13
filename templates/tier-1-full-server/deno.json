@@ -1,8 +1,8 @@
 {
   "tasks": {
-    "celine:dev": "deno run -A $CELINE_PATH/main.ts --root .",
-    "celine:export": "deno run -A $CELINE_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/",
-    "celine:export:interactive": "deno run -A $CELINE_PATH/cli/export.ts --all-notebooks --lite-runner --root . -o ./export/",
-    "celine:export:pdf": "deno run -A $CELINE_PATH/cli/export.ts -i notebooks/NOTEBOOK.notebook.json -o ./export/NOTEBOOK.pdf -f pdf"
+    "eclair:dev": "deno run -A $ECLAIR_PATH/main.ts --root .",
+    "eclair:export": "deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/",
+    "eclair:export:interactive": "deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --lite-runner --root . -o ./export/",
+    "eclair:export:pdf": "deno run -A $ECLAIR_PATH/cli/export.ts -i notebooks/NOTEBOOK.notebook.json -o ./export/NOTEBOOK.pdf -f pdf"
   }
 }

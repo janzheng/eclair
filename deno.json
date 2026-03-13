@@ -1,5 +1,5 @@
 {
-  "name": "@prague/celine-notebook",
+  "name": "@prague/eclair",
   "version": "1.0.0",
   "exports": "./main.ts",
   "tasks": {

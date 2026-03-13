@@ -1,35 +1,35 @@
 # Tier 1: Full Server
 
-Use the full Celine Notebook server to get interactive notebook editing, AI-assisted visualization, live data exploration, and all export capabilities.
+Use the full Eclair server to get interactive notebook editing, AI-assisted visualization, live data exploration, and all export capabilities.
 
 ## When to use
 
 - Research projects that need interactive data notebooks
 - Projects where agents (Claude, Codex) create and edit notebooks
-- When you want the full Celine UI (sidebar, settings, AI chat)
+- When you want the full Eclair UI (sidebar, settings, AI chat)
 
 ## Prerequisites
 
 - Deno installed
-- Canonical Celine repo cloned locally
+- Canonical Eclair repo cloned locally
 
 ## Setup
 
-### 1. Set CELINE_PATH
+### 1. Set ECLAIR_PATH
 
 Add to your shell profile (`~/.zshrc`, `~/.bashrc`):
 
 ```bash
-export CELINE_PATH="$HOME/Desktop/Projects/_deno/design-apps/celine-notebook"
+export ECLAIR_PATH="$HOME/Desktop/Projects/_deno/design-apps/eclair"
 ```
 
 Or set it per-project in `.env`:
 
 ```
-CELINE_PATH=/absolute/path/to/celine-notebook
+ECLAIR_PATH=/absolute/path/to/eclair
 ```
 
-**Note**: `$CELINE_PATH` must be set in the shell environment (not just `.env`) for `deno task` to expand it. If using `.env`, you'll need to `source .env` first or use full paths in tasks.
+**Note**: `$ECLAIR_PATH` must be set in the shell environment (not just `.env`) for `deno task` to expand it. If using `.env`, you'll need to `source .env` first or use full paths in tasks.
 
 ### 2. Create project structure
 
@@ -38,7 +38,7 @@ my-project/
 ├── deno.json
 ├── .env
 ├── .env.example
-├── celine.config.ts    (optional)
+├── eclair.config.ts    (optional)
 ├── notebooks/
 │   └── topic/
 │       ├── _folder.json
@@ -55,9 +55,9 @@ my-project/
 ```json
 {
   "tasks": {
-    "celine:dev": "deno run -A $CELINE_PATH/main.ts --root .",
-    "celine:export": "deno run -A $CELINE_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/",
-    "celine:export:interactive": "deno run -A $CELINE_PATH/cli/export.ts --all-notebooks --lite-runner --root . -o ./export/"
+    "eclair:dev": "deno run -A $ECLAIR_PATH/main.ts --root .",
+    "eclair:export": "deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/",
+    "eclair:export:interactive": "deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --lite-runner --root . -o ./export/"
   }
 }
 ```
@@ -65,11 +65,11 @@ my-project/
 ### 4. Add .env.example (commit this)
 
 ```
-CELINE_PATH=/absolute/path/to/celine-notebook
+ECLAIR_PATH=/absolute/path/to/eclair
 ANTHROPIC_API_KEY=sk-...   # optional, for AI chat
 ```
 
-### 5. (Optional) Add celine.config.ts
+### 5. (Optional) Add eclair.config.ts
 
 ```typescript
 export default {
@@ -86,7 +86,7 @@ export default {
 };
 ```
 
-This config is loaded by Celine at startup and exposed via `/api/config`. The `notebookPolicy` fields are informational — they guide agent skills but aren't enforced by the server.
+This config is loaded by Eclair at startup and exposed via `/api/config`. The `notebookPolicy` fields are informational — they guide agent skills but aren't enforced by the server.
 
 ### 6. Create a notebook
 
@@ -121,32 +121,32 @@ Create `notebooks/topic/analysis.notebook.json`:
 ### 7. Run
 
 ```bash
-deno task celine:dev
+deno task eclair:dev
 # Open http://localhost:8030
 ```
 
 ## How --root works
 
-Celine always serves its own frontend (HTML, JS, CSS, examples) from its install directory. When `--root` is provided, notebook and data content comes from the project directory instead:
+Eclair always serves its own frontend (HTML, JS, CSS, examples) from its install directory. When `--root` is provided, notebook and data content comes from the project directory instead:
 
 | Path | Source |
 |------|--------|
-| `frontend/index.html` | Celine's directory |
-| `examples/` | Celine's directory |
+| `frontend/index.html` | Eclair's directory |
+| `examples/` | Eclair's directory |
 | `notebooks/` | `--root` directory |
 | `data/` | `--root` directory |
 
 ## Updating
 
-When Celine gets new features:
+When Eclair gets new features:
 
 ```bash
-cd $CELINE_PATH
+cd $ECLAIR_PATH
 git pull
 ```
 
-Your project automatically uses the updated Celine on next `deno task celine:dev`.
+Your project automatically uses the updated Eclair on next `deno task eclair:dev`.
 
 ## Templates
 
-Copy from `$CELINE_PATH/templates/tier-1-full-server/` for a ready-to-use starter.
+Copy from `$ECLAIR_PATH/templates/tier-1-full-server/` for a ready-to-use starter.
