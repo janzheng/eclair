@@ -1,7 +1,7 @@
 /**
  * Cache Module
  *
- * Exports cache utilities for the celine-notebook server.
+ * Exports cache utilities for the Eclair server.
  */
 
 export {

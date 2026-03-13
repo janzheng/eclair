@@ -1,4 +1,4 @@
-// Build script for celine-notebook HTML
+// Build script for Eclair HTML
 // Processes @include directives to combine partials into index.html
 
 const CONFIG = {
@@ -42,7 +42,7 @@ async function processIncludes(content: string, basePath: string): Promise<strin
 }
 
 async function buildHtml() {
-  console.log("Building celine-notebook HTML...\n");
+  console.log("Building Eclair HTML...\n");
 
   const templatePath = `${CONFIG.SRC_DIR}/index.template.html`;
   const template = await Deno.readTextFile(templatePath);

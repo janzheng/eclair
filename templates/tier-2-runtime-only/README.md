@@ -1,6 +1,6 @@
 # Tier 2: Runtime Only Template
 
-Minimal example of embedding Celine charts in your own web page.
+Minimal example of embedding Eclair charts in your own web page.
 
 ## Quick start
 
@@ -10,7 +10,7 @@ Open `index.html` in a browser (needs internet for CDN imports).
 
 1. `<celine name="...">` tags contain Observable Plot code
 2. On page load, tags are replaced with `<div>` placeholders
-3. The Celine runtime (`@celine/celine`) is lazy-loaded from JSR
+3. The runtime (`@celine/celine`) is lazy-loaded from JSR
 4. Each code block executes with `Plot`, `d3`, `htl`, and `celine` available
 5. Results (DOM nodes) are inserted into the placeholders
 

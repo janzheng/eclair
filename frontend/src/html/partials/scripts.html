@@ -1,7 +1,22 @@
 <script>
-const STORAGE_KEY = 'celine-notebook-data';
-const PREFS_STORAGE_KEY = 'celine-notebook-preferences';
-const CELL_OUTPUT_CACHE_KEY = 'celine-cell-outputs';
+const STORAGE_KEY = 'eclair-notebook-data';
+const PREFS_STORAGE_KEY = 'eclair-notebook-preferences';
+const CELL_OUTPUT_CACHE_KEY = 'eclair-cell-outputs';
+
+// Migrate old storage keys from Celine era
+for (const [oldKey, newKey] of [
+  ['celine-notebook-data', STORAGE_KEY],
+  ['celine-notebook-preferences', PREFS_STORAGE_KEY],
+  ['celine-cell-outputs', CELL_OUTPUT_CACHE_KEY],
+  ['celine-notebook-clipboard', 'eclair-notebook-clipboard'],
+  ['celine-notebook-clipboard-full', 'eclair-notebook-clipboard-full'],
+]) {
+  const old = localStorage.getItem(oldKey);
+  if (old && !localStorage.getItem(newKey)) {
+    localStorage.setItem(newKey, old);
+    localStorage.removeItem(oldKey);
+  }
+}
 
 /**
  * Cell Output Cache
@@ -702,7 +717,7 @@ function notebookApp() {
         }
 
         // Load clipboard from separate storage
-        const clipboardStored = localStorage.getItem('celine-notebook-clipboard');
+        const clipboardStored = localStorage.getItem('eclair-notebook-clipboard');
         if (clipboardStored) {
           this.clipboardCell = JSON.parse(clipboardStored);
         }
@@ -1273,7 +1288,7 @@ return Plot.plot({
 await celineReady;
 celine.cell("greeting", async () => {
   return htl.html\`<p style="color: #2563eb; font-size: 1.25rem;">
-    Hello from Celine Pages!
+    Hello from Eclair Pages!
   </p>\`;
 });
 <\\/script>
@@ -1395,7 +1410,7 @@ Use these task markers:
 
       const defaultHtml = `<section>
   <h1>${slidesName}</h1>
-  <p>A presentation built with Celine Notebook</p>
+  <p>A presentation built with Eclair</p>
 </section>
 
 <section>
@@ -2375,7 +2390,7 @@ Use these task markers:
       const notebook = this.notebooks[this.activeNotebookId];
 
       const exportData = {
-        format: 'celine-notebook',
+        format: 'eclair-notebook',
         version: 1,
         name: item?.name || 'Untitled',
         cells: this.cells,
@@ -2410,8 +2425,8 @@ Use these task markers:
       }));
 
       const exportData = {
-        __celineNotebook: true,
-        format: 'celine-notebook',
+        __eclairNotebook: true,
+        format: 'eclair-notebook',
         version: 1,
         name: item?.name || 'Untitled',
         cells: cleanCells,
@@ -2422,7 +2437,7 @@ Use these task markers:
 
       // Persist to localStorage
       try {
-        localStorage.setItem('celine-notebook-clipboard-full', jsonString);
+        localStorage.setItem('eclair-notebook-clipboard-full', jsonString);
       } catch (e) {
         console.warn('Failed to save notebook clipboard:', e);
       }
@@ -2447,8 +2462,8 @@ Use these task markers:
       const page = this.pages[this.activeNotebookId];
 
       const exportData = {
-        __celinePage: true,
-        format: 'celine-page',
+        __eclairPage: true,
+        format: 'eclair-page',
         version: 1,
         name: item?.name || 'Untitled Page',
         html: this.pageContent,
@@ -2459,7 +2474,7 @@ Use these task markers:
 
       // Persist to localStorage
       try {
-        localStorage.setItem('celine-notebook-clipboard-full', jsonString);
+        localStorage.setItem('eclair-notebook-clipboard-full', jsonString);
       } catch (e) {
         console.warn('Failed to save page clipboard:', e);
       }
@@ -2922,7 +2937,7 @@ Use these task markers:
       try {
         // Build notebook export format for the API
         const notebookExport = {
-          format: 'celine-notebook',
+          format: 'eclair-notebook',
           version: 1,
           name: this.notebookName || 'Untitled',
           cells: this.cells.map(c => ({
@@ -4079,9 +4094,9 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       if (!cell) return;
 
       // Deep clone the cell (excluding runtime state like status/error)
-      // Use __celineBlock as a signature to identify block JSON
+      // Use __eclairBlock as a signature to identify block JSON
       this.clipboardCell = {
-        __celineBlock: true,
+        __eclairBlock: true,
         type: cell.type,
         content: cell.content,
         description: cell.description || '',
@@ -4094,7 +4109,7 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
       // Persist to localStorage for cross-refresh support
       try {
-        localStorage.setItem('celine-notebook-clipboard', jsonString);
+        localStorage.setItem('eclair-notebook-clipboard', jsonString);
       } catch (e) {
         console.warn('Failed to save clipboard:', e);
       }
@@ -4335,8 +4350,9 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       }
     },
 
-    // Try to parse content as a Celine block JSON config
+    // Try to parse content as an Eclair block JSON config
     // Returns the parsed block if valid, null otherwise
+    // Accepts both new (__eclairBlock) and legacy (__celineBlock) formats
     tryParseBlockJson(content) {
       if (!content || typeof content !== 'string') return null;
 
@@ -4346,8 +4362,7 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
       try {
         const parsed = JSON.parse(trimmed);
-        // Must have the __celineBlock signature
-        if (parsed && parsed.__celineBlock === true && parsed.type && parsed.content !== undefined) {
+        if (parsed && (parsed.__eclairBlock === true || parsed.__celineBlock === true) && parsed.type && parsed.content !== undefined) {
           return parsed;
         }
       } catch (e) {
@@ -4356,7 +4371,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       return null;
     },
 
-    // Try to parse content as a Celine notebook JSON config
+    // Try to parse content as an Eclair notebook JSON config
+    // Accepts both new (eclair-notebook) and legacy (celine-notebook) formats
     tryParseNotebookJson(content) {
       if (!content || typeof content !== 'string') return null;
 
@@ -4365,8 +4381,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
       try {
         const parsed = JSON.parse(trimmed);
-        if (parsed && parsed.__celineNotebook === true &&
-            parsed.format === 'celine-notebook' &&
+        if (parsed && (parsed.__eclairNotebook === true || parsed.__celineNotebook === true) &&
+            (parsed.format === 'eclair-notebook' || parsed.format === 'celine-notebook') &&
             Array.isArray(parsed.cells)) {
           return parsed;
         }
@@ -4376,7 +4392,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       return null;
     },
 
-    // Try to parse content as a Celine page JSON config
+    // Try to parse content as an Eclair page JSON config
+    // Accepts both new (eclair-page) and legacy (celine-page) formats
     tryParsePageJson(content) {
       if (!content || typeof content !== 'string') return null;
 
@@ -4385,8 +4402,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
       try {
         const parsed = JSON.parse(trimmed);
-        if (parsed && parsed.__celinePage === true &&
-            parsed.format === 'celine-page' &&
+        if (parsed && (parsed.__eclairPage === true || parsed.__celinePage === true) &&
+            (parsed.format === 'eclair-page' || parsed.format === 'celine-page') &&
             typeof parsed.html === 'string') {
           return parsed;
         }
@@ -4512,7 +4529,7 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
         return;
       }
 
-      this.importError = 'Invalid JSON. Expected a Celine notebook or page export.';
+      this.importError = 'Invalid JSON. Expected an Eclair notebook or page export.';
     },
 
     // Apply block JSON config to a cell

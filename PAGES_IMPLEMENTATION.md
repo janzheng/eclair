@@ -1,8 +1,8 @@
-# Celine Pages Implementation Plan
+# Eclair Pages Implementation Plan
 
 ## Overview
 
-Add "Celine Pages" support to the Celine Notebook app - a single unified UI that supports both:
+Add "Eclair Pages" support to the Eclair app - a single unified UI that supports both:
 - **Notebooks**: Cell-based, code-centric (existing)
 - **Pages**: HTML-native, content-centric (new)
 
@@ -10,7 +10,7 @@ Add "Celine Pages" support to the Celine Notebook app - a single unified UI that
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    Celine Notebook App                      │
+│                    Eclair App                                │
 ├──────────────┬──────────────────────────────────────────────┤
 │   Sidebar    │              Main Editor                     │
 │              │                                              │
@@ -46,12 +46,12 @@ pages: { [id]: { html, metadata } }       // For pages
 ### Phase 1: Export Notebook as Page (Simpler)
 
 **Task 1.1: Add "Export as Page" button**
-- File: `apps/celine-notebook/main.ts`
+- File: `main.ts`
 - Location: Toolbar next to existing "Export" button (~line 1229)
 - Add dropdown: "Export as JSON" (existing) | "Export as Page"
 
 **Task 1.2: Create `exportAsPage()` function**
-- File: `apps/celine-notebook/main.ts`
+- File: `main.ts`
 - Location: After `exportNotebook()` (~line 3440)
 - Logic:
   1. Generate HTML template with CDN imports
@@ -122,7 +122,7 @@ pages: { [id]: { html, metadata } }       // For pages
 
 | File | Changes |
 |------|---------|
-| `apps/celine-notebook/main.ts` | All implementation (monolithic file) |
+| `main.ts` | All implementation (monolithic file) |
 
 Key sections in main.ts:
 - ~line 1106: Sidebar buttons (add dropdown)
@@ -144,7 +144,7 @@ Key sections in main.ts:
 4. Test with existing notebook
 
 ### Deliverable 2: Create Example Page (Today)
-1. Create a sample `.html` page in `apps/celine-notebook/examples/`
+1. Create a sample `.html` page in `examples/`
 2. Demonstrate the Page format
 
 ### Deliverable 3: Native Page Editor (Future)
@@ -158,7 +158,7 @@ Key sections in main.ts:
 ## Verification
 
 ### Test Export as Page:
-1. Open celine-notebook: `cd apps/celine-notebook && deno task dev`
+1. Open Eclair: `deno task dev`
 2. Create a notebook with a few cells
 3. Click "Export as Page"
 4. Open the exported `.html` in browser

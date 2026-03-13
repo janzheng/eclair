@@ -1,6 +1,6 @@
 # Migrating from a Full Eclair Copy
 
-If your project has a complete copy of Eclair (e.g., a `celine-notebook/` directory containing the full app), follow these steps to switch to the `--root` pattern.
+If your project has a complete copy of Eclair (e.g., an `eclair/` directory containing the full app), follow these steps to switch to the `--root` pattern.
 
 ## Before you start
 
@@ -15,7 +15,7 @@ If your project has a complete copy of Eclair (e.g., a `celine-notebook/` direct
 
 ## Step 1: Identify your project content
 
-Look inside your `celine-notebook/` copy for project-specific files:
+Look inside your `eclair/` copy for project-specific files:
 
 | Keep (project content) | Skip (Eclair app files) |
 |---|---|
@@ -33,10 +33,10 @@ Look inside your `celine-notebook/` copy for project-specific files:
 mkdir -p notebooks data
 
 # Copy project notebooks (adjust paths for your project)
-cp -r celine-notebook/notebooks/your-topic/ notebooks/your-topic/
+cp -r eclair/notebooks/your-topic/ notebooks/your-topic/
 
 # Copy project data files (only the ones your notebooks reference)
-cp celine-notebook/data/your-project-data.json data/
+cp eclair/data/your-project-data.json data/
 ```
 
 ## Step 3: Update deno.json
@@ -44,7 +44,7 @@ cp celine-notebook/data/your-project-data.json data/
 Replace Eclair copy tasks:
 
 ```diff
-- "celine": "cd celine-notebook && deno task dev"
+- "eclair": "cd eclair && deno task dev"
 + "eclair:dev": "deno run -A $ECLAIR_PATH/main.ts --root .",
 + "eclair:export": "deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/"
 ```
@@ -81,7 +81,7 @@ Only after Step 5 passes:
 git checkout -b remove-eclair-copy
 
 # Remove the copy
-rm -rf celine-notebook/
+rm -rf eclair/
 
 # Verify one more time
 deno task eclair:dev

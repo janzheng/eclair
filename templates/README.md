@@ -15,7 +15,7 @@ cp -r $ECLAIR_PATH/templates/tier-1-full-server/* .
 
 ## Tier 2: Runtime Only
 
-Copy `tier-2-runtime-only/` for a minimal example of embedding Celine charts in your own web app via JSR import.
+Copy `tier-2-runtime-only/` for a minimal example of embedding Eclair charts in your own web app via JSR import.
 
 ```bash
 cp -r $ECLAIR_PATH/templates/tier-2-runtime-only/ ./eclair-example/
