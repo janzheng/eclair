@@ -35,7 +35,7 @@ export interface NotebookExport {
 
 const args = parseArgs(Deno.args, {
   string: ["input", "output", "format", "cell", "width", "page", "page-name", "server", "root"],
-  boolean: ["all", "help", "no-caption", "no-title", "show-code", "all-notebooks", "self-contained"],
+  boolean: ["all", "help", "no-caption", "no-title", "show-code", "all-notebooks", "self-contained", "lite-runner", "full-bundle"],
   default: {
     format: "png",
     width: "800",
@@ -72,6 +72,8 @@ Options:
   -r, --root <path>      Content root directory (for multi-project support)
   --all-notebooks        Export all notebooks in --root as standalone HTML files
   --self-contained       Inline all JS/CSS deps for fully offline HTML (use with --all-notebooks)
+  --lite-runner          Export interactive notebooks with editors + run buttons (implies --self-contained)
+  --full-bundle          Bundle everything including CodeMirror for fully offline use (implies --lite-runner)
   --no-title             Don't include title in figure
   --no-caption           Don't include caption/description in figure
   --show-code            Show code in PDF export (hidden by default)
@@ -106,6 +108,12 @@ Examples:
 
   # Export self-contained HTML (works offline, email to colleagues)
   deno task export --all-notebooks --self-contained --root /path/to/project -o ./export/
+
+  # Export interactive notebook (editable cells, run buttons, Python support)
+  deno task export --all-notebooks --lite-runner --root /path/to/project -o ./export/
+
+  # Export fully bundled notebook (CodeMirror editors work offline)
+  deno task export --all-notebooks --full-bundle --root /path/to/project -o ./export/
 `);
 }
 
@@ -122,7 +130,9 @@ async function main() {
     const notebooksDir = join(rootDir, "notebooks");
     const dataDir = join(rootDir, "data");
     const showCode = args["show-code"] ?? false;
-    const selfContained = args["self-contained"] ?? false;
+    const fullBundle = args["full-bundle"] ?? false;
+    const liteRunner = fullBundle || (args["lite-runner"] ?? false);
+    const selfContained = liteRunner || (args["self-contained"] ?? false);
 
     try {
       await Deno.stat(notebooksDir);
@@ -136,9 +146,9 @@ async function main() {
     // If self-contained, fetch all dependencies once (cached on disk)
     let inlinedDeps: import("./self-contained.ts").InlinedDeps | undefined;
     if (selfContained) {
-      console.log("Fetching dependencies for self-contained export...");
+      console.log(`Fetching dependencies for ${fullBundle ? 'full-bundle' : liteRunner ? 'lite-runner' : 'self-contained'} export...`);
       const { fetchAllDependencies } = await import("./self-contained.ts");
-      inlinedDeps = await fetchAllDependencies(rootDir);
+      inlinedDeps = await fetchAllDependencies(rootDir, { liteRunner, fullBundle });
       console.log("Dependencies ready.\n");
     }
 
@@ -186,7 +196,12 @@ async function main() {
         }
 
         let html: string;
-        if (selfContained && inlinedDeps) {
+        if (liteRunner && inlinedDeps) {
+          const { generateLiteRunnerHead } = await import("./self-contained.ts");
+          const { getLiteRunnerCSS, getLiteRunnerScript } = await import("./lite-runner-runtime.ts");
+          const inlineHead = generateLiteRunnerHead(inlinedDeps, { prefetchedData, liteRunnerCSS: getLiteRunnerCSS() });
+          html = generateLiteRunnerHtml(notebook, { inlineHead, runtimeScript: getLiteRunnerScript() });
+        } else if (selfContained && inlinedDeps) {
           const { generateInlineHead } = await import("./self-contained.ts");
           const inlineHead = generateInlineHead(inlinedDeps, { prefetchedData });
           html = generateSelfContainedHtml(notebook, { showCode, inlineHead });
@@ -1080,6 +1095,163 @@ function generatePageHtml(
 </head>
 <body>
 ${pageContent}
+</body>
+</html>`;
+}
+
+/**
+ * Generate a Lite Runner HTML export — fully interactive, with editors and run buttons.
+ * Uses Observable Runtime for reactive cell execution (same engine as the live app).
+ */
+export function generateLiteRunnerHtml(
+  notebook: NotebookExport,
+  options: {
+    inlineHead: string;
+    runtimeScript: string;
+  }
+): string {
+  const { inlineHead, runtimeScript } = options;
+
+  const visibleCells = notebook.cells.filter(
+    (c) => c.visibility !== "deactivated"
+  );
+
+  const cellsHtml = visibleCells
+    .map((cell) => {
+      if (cell.type === "markdown") {
+        const escaped = escapeHtml(cell.content);
+        return `<div class="lite-cell markdown-cell" data-cell-id="${cell.id}" data-cell-type="markdown">
+  <div data-markdown="${escaped.replace(/"/g, '&quot;')}"></div>
+</div>`;
+      }
+
+      const cellName = cell.name || cell.id.replace(/[^a-zA-Z0-9]/g, '_');
+      const typeBadge = cell.type === 'python'
+        ? '<span class="cell-type-badge python">Python</span>'
+        : '<span class="cell-type-badge">JS</span>';
+
+      let html = `<div class="lite-cell" data-cell-id="${cell.id}" data-cell-type="${cell.type || 'code'}" data-cell-name="${escapeHtml(cellName)}">`;
+
+      // Description
+      if (cell.description && cell.showDescription !== false) {
+        const escapedDesc = escapeHtml(cell.description);
+        html += `\n  <div class="cell-description" data-markdown="${escapedDesc.replace(/"/g, '&quot;')}"></div>`;
+      }
+
+      // Header with name, type badge, controls
+      html += `\n  <div class="cell-header">
+    <div class="cell-header-left">
+      ${cell.name ? `<span class="cell-name">@${escapeHtml(cell.name)}</span>` : ''}
+      ${typeBadge}
+    </div>
+    <div class="cell-controls">
+      <button class="cell-action-btn copy-code-btn" title="Copy code">Copy</button>
+      <button class="cell-action-btn toggle-editor-btn">Hide Code</button>
+      <button class="cell-action-btn run-cell-btn" title="Run (Shift+Enter)">&#9654; Run</button>
+      <span class="cell-status"></span>
+    </div>
+  </div>`;
+
+      // Editor container (CodeMirror will mount here)
+      html += `\n  <div class="cell-editor"></div>`;
+
+      // Output container with hover actions
+      html += `\n  <div class="cell-output-wrap">
+    <div class="cell-output-actions" data-cell-id="${cell.id}"></div>
+    <div class="cell-output" id="output-${cell.id}"></div>
+  </div>`;
+
+      html += `\n</div>`;
+      return html;
+    })
+    .join("\n\n");
+
+  // Embed notebook data as JSON for the runtime to consume
+  const notebookJson = JSON.stringify({
+    name: notebook.name,
+    globalVariables: notebook.globalVariables || {},
+    cells: visibleCells.map(c => ({
+      id: c.id,
+      type: c.type,
+      name: c.name,
+      content: c.content,
+      order: c.order,
+      visibility: c.visibility,
+    })),
+  });
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(notebook.name)}</title>
+${inlineHead}
+  <style>
+    @media print {
+      body { max-width: none; margin: 0; padding: 2cm; }
+      .lite-cell { page-break-inside: avoid; break-inside: avoid; }
+      #lite-toolbar { display: none; }
+      .cell-header { display: none; }
+      .cell-editor { display: none; }
+    }
+    body {
+      max-width: 65ch !important;
+      margin: 3rem auto !important;
+      padding: 0 1rem !important;
+      font-family: system-ui, -apple-system, sans-serif !important;
+      line-height: 1.75 !important;
+      color: #374151 !important;
+    }
+    h1, h2, h3, h4, h5, h6 { color: #111827 !important; font-weight: 600 !important; line-height: 1.25 !important; }
+    h1 { font-size: 2.25em !important; margin-top: 0 !important; margin-bottom: 0.889em !important; }
+    h2 { font-size: 1.5em !important; margin-top: 1.5em !important; margin-bottom: 0.75em !important; padding-bottom: 0.25em; border-bottom: 1px solid #e5e7eb; }
+    h3 { font-size: 1.25em !important; margin-top: 1.4em !important; margin-bottom: 0.6em !important; }
+    p { margin-top: 1em !important; margin-bottom: 1em !important; }
+    a { color: #2563eb; text-decoration: underline; }
+    strong, b { color: #111827; font-weight: 600 !important; }
+    code { color: #1f2937; background-color: #f3f4f6; padding: 0.2em 0.4em; border-radius: 0.25rem; font-size: 0.875em; font-family: ui-monospace, monospace; }
+    pre code { background: transparent; padding: 0; }
+    ul, ol { margin-top: 1em !important; margin-bottom: 1em !important; padding-left: 1.625em !important; }
+    ul { list-style-type: disc !important; }
+    ol { list-style-type: decimal !important; }
+    li { margin-top: 0.375em !important; margin-bottom: 0.375em !important; }
+    svg { max-width: 100%; height: auto; }
+    .cell-description { background: #f9fafb; border-left: 3px solid #6366f1; padding: 0.75rem 1rem; margin: 0; border-radius: 0; }
+    .cell-description h2, .cell-description h3 { margin-top: 0; border-bottom: none; padding-bottom: 0; font-size: 1.1em; }
+    .cell-description p { margin: 0.5em 0; }
+    .cell-description p:first-child { margin-top: 0; }
+    .cell-description p:last-child { margin-bottom: 0; }
+    .markdown-cell { margin: 1.5rem 0; }
+    .markdown-cell > div > *:first-child { margin-top: 0; }
+    .markdown-cell > div > *:last-child { margin-bottom: 0; }
+    .callout { border-left: 4px solid #d1d5db; border-radius: 0.375rem; padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.9375rem; }
+    .callout .callout-title { font-weight: 600; margin-bottom: 0.25rem; text-transform: capitalize; }
+    .callout-note { background: #eff6ff; border-color: #3b82f6; color: #1e3a5f; }
+    .callout-note .callout-title { color: #2563eb; }
+    .callout-tip { background: #f0fdf4; border-color: #22c55e; color: #14532d; }
+    .callout-tip .callout-title { color: #16a34a; }
+    .callout-info { background: #eff6ff; border-color: #06b6d4; color: #164e63; }
+    .callout-info .callout-title { color: #0891b2; }
+    .callout-important { background: #faf5ff; border-color: #a855f7; color: #3b0764; }
+    .callout-important .callout-title { color: #9333ea; }
+    .callout-warning { background: #fffbeb; border-color: #f59e0b; color: #78350f; }
+    .callout-warning .callout-title { color: #d97706; }
+    .callout-caution { background: #fef2f2; border-color: #ef4444; color: #7f1d1d; }
+    .callout-caution .callout-title { color: #dc2626; }
+  </style>
+</head>
+<body>
+<h1>${escapeHtml(notebook.name)}</h1>
+<div id="lite-toolbar">
+  <button id="run-all-btn" class="toolbar-btn">&#9654; Run All</button>
+  <div class="toolbar-separator"></div>
+  <button id="hide-all-btn" class="toolbar-btn">&#8863; Hide All Code</button>
+  <span id="pyodide-status"></span>
+</div>
+${cellsHtml}
+<script id="notebook-data" type="application/json">${notebookJson}</script>
+${runtimeScript}
 </body>
 </html>`;
 }

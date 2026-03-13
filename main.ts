@@ -855,6 +855,104 @@ app.post("/api/export/self-contained", async (c) => {
   }
 });
 
+// ── Lite Runner Export API ──────────────────────────────────────────────
+app.post("/api/export/lite-runner", async (c) => {
+  const { notebook } = await c.req.json();
+
+  if (!notebook) {
+    return c.json({ error: "notebook required" }, 400);
+  }
+
+  try {
+    const { fetchAllDependencies, generateLiteRunnerHead } = await import("./cli/self-contained.ts");
+    const { generateLiteRunnerHtml } = await import("./cli/export.ts");
+    const { getLiteRunnerCSS, getLiteRunnerScript } = await import("./cli/lite-runner-runtime.ts");
+
+    const deps = await fetchAllDependencies(contentRoot);
+
+    // Prefetch data files
+    let prefetchedData: Record<string, unknown> = {};
+    const dataDir = join(contentRoot, "data");
+    try {
+      for await (const entry of Deno.readDir(dataDir)) {
+        if (!entry.isFile) continue;
+        const ext = entry.name.split(".").pop()?.toLowerCase();
+        if (!ext || !["json", "csv", "tsv", "txt"].includes(ext)) continue;
+        try {
+          const content = await Deno.readTextFile(join(dataDir, entry.name));
+          const key = `/data/${entry.name}`;
+          if (ext === "json") {
+            prefetchedData[key] = JSON.parse(content);
+          } else {
+            prefetchedData[key] = content;
+          }
+        } catch { /* skip */ }
+      }
+    } catch { /* no data dir */ }
+
+    const inlineHead = generateLiteRunnerHead(deps, {
+      prefetchedData,
+      liteRunnerCSS: getLiteRunnerCSS(),
+    });
+    const runtimeScript = getLiteRunnerScript();
+    const html = generateLiteRunnerHtml(notebook, { inlineHead, runtimeScript });
+
+    return c.json({ success: true, html });
+  } catch (error) {
+    console.error("Lite runner export error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
+// ── Full Bundle Export API (CodeMirror bundled for offline) ──────────────
+app.post("/api/export/full-bundle", async (c) => {
+  const { notebook } = await c.req.json();
+
+  if (!notebook) {
+    return c.json({ error: "notebook required" }, 400);
+  }
+
+  try {
+    const { fetchAllDependencies, generateLiteRunnerHead } = await import("./cli/self-contained.ts");
+    const { generateLiteRunnerHtml } = await import("./cli/export.ts");
+    const { getLiteRunnerCSS, getLiteRunnerScript } = await import("./cli/lite-runner-runtime.ts");
+
+    const deps = await fetchAllDependencies(contentRoot, { fullBundle: true });
+
+    // Prefetch data files
+    let prefetchedData: Record<string, unknown> = {};
+    const dataDir = join(contentRoot, "data");
+    try {
+      for await (const entry of Deno.readDir(dataDir)) {
+        if (!entry.isFile) continue;
+        const ext = entry.name.split(".").pop()?.toLowerCase();
+        if (!ext || !["json", "csv", "tsv", "txt"].includes(ext)) continue;
+        try {
+          const content = await Deno.readTextFile(join(dataDir, entry.name));
+          const key = `/data/${entry.name}`;
+          if (ext === "json") {
+            prefetchedData[key] = JSON.parse(content);
+          } else {
+            prefetchedData[key] = content;
+          }
+        } catch { /* skip */ }
+      }
+    } catch { /* no data dir */ }
+
+    const inlineHead = generateLiteRunnerHead(deps, {
+      prefetchedData,
+      liteRunnerCSS: getLiteRunnerCSS(),
+    });
+    const runtimeScript = getLiteRunnerScript();
+    const html = generateLiteRunnerHtml(notebook, { inlineHead, runtimeScript });
+
+    return c.json({ success: true, html });
+  } catch (error) {
+    console.error("Full bundle export error:", error);
+    return c.json({ error: (error as Error).message }, 500);
+  }
+});
+
 // Helper: wrap page HTML in self-contained template
 function generateSelfContainedPageHtml(pageHtml: string, name: string, inlineHead: string): string {
   return `<!DOCTYPE html>

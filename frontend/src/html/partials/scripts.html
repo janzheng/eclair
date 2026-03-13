@@ -2777,6 +2777,140 @@ Use these task markers:
       }
     },
 
+    // ========== Lite Runner Export (Interactive Notebook) ==========
+    async exportLiteRunnerHtml() {
+      const item = this.items.find(i => i.id === this.activeNotebookId);
+      const name = item?.name || 'Untitled';
+
+      const btn = event?.target?.closest?.('button');
+      const origText = btn?.textContent;
+      if (btn) btn.textContent = 'Exporting...';
+
+      try {
+        // Auto-run missing variable sources before export
+        const missing = this.getMissingVariables();
+        if (missing.length > 0) {
+          if (btn) btn.textContent = 'Loading sources...';
+          await this.runMissingVariableSources();
+        }
+
+        const visibleCells = this.cells.filter(cell => cell.visibility !== 'deactivated');
+        const globalVars = {};
+        for (const [slug, variable] of Object.entries(this.globalVariables)) {
+          try {
+            const val = variable.value;
+            if (val instanceof Element || val instanceof Node || val instanceof DocumentFragment) continue;
+            JSON.stringify(val);
+            globalVars[slug] = val;
+          } catch { /* skip non-serializable */ }
+        }
+
+        const resp = await fetch('/api/export/lite-runner', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            notebook: {
+              name,
+              globalVariables: globalVars,
+              cells: visibleCells.map(cell => ({
+                id: cell.id,
+                type: cell.type,
+                name: cell.name,
+                content: cell.content,
+                order: cell.order,
+                description: cell.description,
+                showDescription: cell.showDescription,
+                visibility: cell.visibility,
+              }))
+            }
+          })
+        });
+
+        const result = await resp.json();
+        if (result.error) throw new Error(result.error);
+
+        const blob = new Blob([result.html], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = this.slugifyName(name) + '-notebook.html';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error('Lite runner export error:', err);
+        alert('Export failed: ' + err.message);
+      } finally {
+        if (btn && origText) btn.textContent = origText;
+      }
+    },
+
+    // ========== Full Bundle Export (CodeMirror bundled for offline) ==========
+    async exportFullBundleHtml() {
+      const item = this.items.find(i => i.id === this.activeNotebookId);
+      const name = item?.name || 'Untitled';
+
+      const btn = event?.target?.closest?.('button');
+      const origText = btn?.textContent;
+      if (btn) btn.textContent = 'Bundling...';
+
+      try {
+        // Auto-run missing variable sources before export
+        const missing = this.getMissingVariables();
+        if (missing.length > 0) {
+          if (btn) btn.textContent = 'Loading sources...';
+          await this.runMissingVariableSources();
+        }
+
+        const visibleCells = this.cells.filter(cell => cell.visibility !== 'deactivated');
+        const globalVars = {};
+        for (const [slug, variable] of Object.entries(this.globalVariables)) {
+          try {
+            const val = variable.value;
+            if (val instanceof Element || val instanceof Node || val instanceof DocumentFragment) continue;
+            JSON.stringify(val);
+            globalVars[slug] = val;
+          } catch { /* skip non-serializable */ }
+        }
+
+        const resp = await fetch('/api/export/full-bundle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            notebook: {
+              name,
+              globalVariables: globalVars,
+              cells: visibleCells.map(cell => ({
+                id: cell.id,
+                type: cell.type,
+                name: cell.name,
+                content: cell.content,
+                order: cell.order,
+                description: cell.description,
+                showDescription: cell.showDescription,
+                visibility: cell.visibility,
+              }))
+            }
+          })
+        });
+
+        const result = await resp.json();
+        if (result.error) throw new Error(result.error);
+
+        const blob = new Blob([result.html], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = this.slugifyName(name) + '-full-bundle.html';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error('Full bundle export error:', err);
+        alert('Export failed: ' + err.message);
+      } finally {
+        if (btn && origText) btn.textContent = origText;
+      }
+    },
+
     // ========== Cell Export as Image ==========
     // Main export function - tries server-side Astral first for pixel-perfect output
     async exportCellAsImage(cellId) {
