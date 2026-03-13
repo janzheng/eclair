@@ -8,11 +8,11 @@
           </button>
         </div>
         <div class="p-4">
-          <p class="text-sm text-gray-600 mb-3">Paste a Celine notebook or page JSON export below:</p>
+          <p class="text-sm text-gray-600 mb-3">Paste an Eclair notebook or page JSON export below:</p>
           <textarea
             x-model="importJsonContent"
             class="w-full h-48 p-3 font-mono text-xs bg-gray-50 border border-gray-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder='{"__celineNotebook": true, ...}'
+            placeholder='{"__eclairNotebook": true, ...}'
             spellcheck="false"
           ></textarea>
           <template x-if="importError">

@@ -500,7 +500,7 @@ export function generateInlineHead(
     window.Inputs = mod.Inputs;
     window.CelineModule = mod.CelineModule;
 
-    // Initialize Celine
+    // Initialize Eclair runtime
     window.celine = mod.CelineModule.usingNewObservableRuntimeAndModule(document);
 
     // Expose the Inspector class for direct rendering (bypasses runtime scheduling)

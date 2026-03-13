@@ -1,6 +1,6 @@
 # Eclair
 
-Interactive notebook for data visualization using Observable Plot, D3, and more. Built on the Celine runtime (`@celine/celine`).
+Interactive notebook for data visualization using Observable Plot, D3, and more. Built on the Celine runtime ([`@celine/celine`](https://jsr.io/@celine/celine)).
 
 ## Quick Start
 
@@ -105,7 +105,7 @@ In the notebook UI, each cell has an export button that:
 ## Project Structure
 
 ```
-celine-notebook/
+eclair/
 ├── cli/                    # CLI tools
 │   ├── export.ts          # Single notebook export
 │   └── export-examples.ts # Batch example export

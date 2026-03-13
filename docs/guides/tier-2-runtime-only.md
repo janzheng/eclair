@@ -1,6 +1,6 @@
 # Tier 2: Runtime Only (JSR Import)
 
-Import the Celine rendering runtime directly into your own web app. Build your own UI around it — no Eclair server needed.
+Import the Eclair rendering runtime directly into your own web app. Build your own UI around it — no Eclair server needed.
 
 ## When to use
 

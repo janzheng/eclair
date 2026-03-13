@@ -18,7 +18,7 @@ Three ways to use Eclair in your projects, from full-featured to lightweight.
 
 1. **Do you want the full notebook experience?** (editing, AI chat, code execution)
    - Yes -> [Tier 1: Full Server](./tier-1-full-server.md)
-2. **Do you have your own web app and just want Celine charts?**
+2. **Do you have your own web app and just want Eclair charts?**
    - Yes -> [Tier 2: Runtime Only](./tier-2-runtime-only.md)
 3. **Do you just need to share notebooks as static files?**
    - Yes -> [Tier 3: Static Export](./tier-3-static-export.md)

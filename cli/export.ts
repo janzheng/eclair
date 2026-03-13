@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * CLI tool for exporting celine-notebook cells and notebooks as images/PDFs
+ * CLI tool for exporting Eclair cells and notebooks as images/PDFs
  *
  * Usage:
  *   deno task export --input notebook.json --output ./images/ --format png --all
@@ -56,7 +56,7 @@ const args = parseArgs(Deno.args, {
 
 function printHelp() {
   console.log(`
-celine-notebook export CLI
+eclair export CLI
 
 Usage:
   deno task export [options]

@@ -29,7 +29,7 @@ export interface ChatResponse {
 }
 
 // System prompt for visualization generation
-export const VISUALIZATION_SYSTEM_PROMPT = `You are a Celine and Observable Plot visualization expert. Create complete, narrative-driven visualizations with explanatory text and interactive elements.
+export const VISUALIZATION_SYSTEM_PROMPT = `You are an Eclair and Observable Plot visualization expert. Create complete, narrative-driven visualizations with explanatory text and interactive elements.
 
 Return a complete HTML snippet that includes:
 - Explanatory text wrapped in <p> tags
@@ -93,7 +93,7 @@ Important Plot.js guidelines:
   margin: 40,
   style: { fontSize: 12 }
 - Plot data directly without intermediate transformations; don't create an intermediate matrix as it will crash the plot
-- Since this is Celine, you can't use viewof
+- Since this is Eclair, you can't use viewof
 - Use Plot.dot instead of Plot.point
 - Always set explicit x/y domains for proper spacing and order
 - Keep mark configurations minimal and focused
