@@ -23,27 +23,27 @@ Export all notebooks in a project:
 
 ```bash
 # Read-only self-contained HTML
-deno run -A $CELINE_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/
+deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/
 
 # Interactive with editors (CodeMirror from CDN)
-deno run -A $CELINE_PATH/cli/export.ts --all-notebooks --lite-runner --root . -o ./export/
+deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --lite-runner --root . -o ./export/
 
 # Fully offline interactive (CodeMirror bundled)
-deno run -A $CELINE_PATH/cli/export.ts --all-notebooks --full-bundle --root . -o ./export/
+deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --full-bundle --root . -o ./export/
 ```
 
-Export from the Celine repo itself:
+Export from the Eclair repo itself:
 
 ```bash
-cd $CELINE_PATH
+cd $ECLAIR_PATH
 deno task export:html
 ```
 
 Export a single notebook:
 
 ```bash
-deno run -A $CELINE_PATH/cli/export.ts -i notebooks/topic/analysis.notebook.json --all -o ./images/ -f png
-deno run -A $CELINE_PATH/cli/export.ts -i notebooks/topic/analysis.notebook.json -o ./export/analysis.pdf -f pdf
+deno run -A $ECLAIR_PATH/cli/export.ts -i notebooks/topic/analysis.notebook.json --all -o ./images/ -f png
+deno run -A $ECLAIR_PATH/cli/export.ts -i notebooks/topic/analysis.notebook.json -o ./export/analysis.pdf -f pdf
 ```
 
 ## What gets generated
@@ -67,7 +67,7 @@ Each HTML file includes:
 
 The export CLI:
 1. Scans `notebooks/` for all `.notebook.json` files
-2. Starts a temporary Celine server to prefetch data
+2. Starts a temporary Eclair server to prefetch data
 3. Fetches and caches all CDN dependencies (stored in `.cache/self-contained/`)
 4. Bundles ESM modules via `deno_emit`
 5. Generates standalone HTML with everything inlined

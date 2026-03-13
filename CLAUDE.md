@@ -1,29 +1,29 @@
-# Celine Notebook
+# Eclair
 
-Interactive notebook platform for data visualization. Built on Observable Plot, D3, Alpine.js. Deno-native.
+Interactive notebook platform for data visualization. Built on the Celine runtime (`@celine/celine` on JSR), Observable Plot, D3, Alpine.js. Deno-native.
 
 ## Architecture
 
-- `main.ts` — Hono server. Serves frontend from Celine's own directory, content (notebooks, data) from `--root` project directory when provided.
+- `main.ts` — Hono server. Serves frontend from Eclair's own directory, content (notebooks, data) from `--root` project directory when provided.
 - `cli/export.ts` — Export notebooks as PNG/SVG/PDF/HTML. Supports `--root`, `--all-notebooks`, `--self-contained`, `--lite-runner`, `--full-bundle`.
 - `cli/self-contained.ts` — Inlines all JS/CSS dependencies for offline HTML exports.
 - `cli/lite-runner-runtime.ts` — Interactive export runtime with CodeMirror editors.
 - `frontend/` — HTML partials built via `deno task build:html` into `frontend/index.html`.
 - `src/inference.ts` — AI provider abstraction (Anthropic, Groq) for visualization generation.
-- `src/config.ts` — Optional `CelineConfig` type and loader for consumer project configs.
+- `src/config.ts` — Optional `EclairConfig` type and loader for consumer project configs.
 - `src/cache/` — In-memory fetch cache (50MB, 5-min TTL).
 - `src/queue/` — Task queue with concurrency limits.
 
 ## Key paths
 
-When `--root` is provided, Celine separates app files from project content:
-- **App paths** (always from Celine's directory): `frontend/index.html`, `examples/`
+When `--root` is provided, Eclair separates app files from project content:
+- **App paths** (always from Eclair's directory): `frontend/index.html`, `examples/`
 - **Content paths** (from `--root` when provided): `notebooks/`, `data/`
 
 ## Running
 
 ```bash
-deno task dev                                    # Develop Celine itself (port 8030)
+deno task dev                                    # Develop Eclair itself (port 8030)
 deno task serve                                  # Production mode
 deno run -A main.ts --root /path/to/project      # Serve external project content
 ```
@@ -61,8 +61,8 @@ deno run -A cli/export.ts --all-notebooks --full-bundle --root /path -o ./export
 
 ## Multi-project adoption
 
-Three tiers for using Celine in other projects — see `docs/guides/README.md`:
-1. **Full server**: `$CELINE_PATH/main.ts --root .` — interactive notebooks
+Three tiers for using Eclair in other projects — see `docs/guides/README.md`:
+1. **Full server**: `$ECLAIR_PATH/main.ts --root .` — interactive notebooks
 2. **Runtime only**: Import `@celine/celine` from JSR — embed charts in your own app
 3. **Static export**: Generate self-contained HTML via CLI
 

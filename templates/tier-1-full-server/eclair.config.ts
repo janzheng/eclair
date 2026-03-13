@@ -1,4 +1,4 @@
-// Optional project configuration for Celine Notebook.
+// Optional project configuration for Eclair.
 // Rename placeholders below for your project.
 // See docs/guides/tier-1-full-server.md for details.
 

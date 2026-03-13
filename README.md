@@ -1,6 +1,6 @@
-# Celine Notebook
+# Eclair
 
-Interactive notebook for data visualization using Observable Plot, D3, and more.
+Interactive notebook for data visualization using Observable Plot, D3, and more. Built on the Celine runtime (`@celine/celine`).
 
 ## Quick Start
 

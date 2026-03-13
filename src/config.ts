@@ -1,14 +1,14 @@
 /**
- * Optional project configuration for Celine Notebook.
- * Consumer repos can create a celine.config.ts at their project root
+ * Optional project configuration for Eclair.
+ * Consumer repos can create an eclair.config.ts at their project root
  * to declare project metadata, data paths, and notebook policies.
  *
- * Config is always optional — Celine works without it.
+ * Config is always optional — Eclair works without it.
  */
 
 import { join } from "@std/path";
 
-export interface CelineConfig {
+export interface EclairConfig {
   /** Project display name */
   project: string;
 
@@ -39,15 +39,15 @@ export interface CelineConfig {
 }
 
 /**
- * Load celine.config.ts from the given directory, if it exists.
+ * Load eclair.config.ts from the given directory, if it exists.
  * Returns undefined if no config file is found.
  */
-export async function loadConfig(rootDir: string): Promise<CelineConfig | undefined> {
-  const configPath = join(rootDir, "celine.config.ts");
+export async function loadConfig(rootDir: string): Promise<EclairConfig | undefined> {
+  const configPath = join(rootDir, "eclair.config.ts");
   try {
     await Deno.stat(configPath);
     const mod = await import(`file://${configPath}`);
-    return mod.default as CelineConfig;
+    return mod.default as EclairConfig;
   } catch {
     return undefined;
   }

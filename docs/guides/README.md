@@ -1,13 +1,13 @@
-# Celine Notebook: Adoption Guide
+# Eclair: Adoption Guide
 
-Three ways to use Celine in your projects, from full-featured to lightweight.
+Three ways to use Eclair in your projects, from full-featured to lightweight.
 
 ## Which tier should I use?
 
 | | Tier 1: Full Server | Tier 2: Runtime Only | Tier 3: Static Export |
 |---|---|---|---|
 | **Use case** | Interactive notebook editing, AI chat, live data | Embed charts in your own web app | Share read-only notebooks with collaborators |
-| **Requires** | Deno + canonical Celine repo | Just a `<script>` import | Deno + Celine CLI (one-time generation) |
+| **Requires** | Deno + canonical Eclair repo | Just a `<script>` import | Deno + Eclair CLI (one-time generation) |
 | **Server** | Yes (Hono) | Your own (or none) | None |
 | **Editing** | Full IDE in browser | You build the UI | Read-only (or lite-runner for editable) |
 | **Data** | Live fetch via `/data/` endpoint | Your own data pipeline | Prefetched and embedded |
@@ -23,10 +23,10 @@ Three ways to use Celine in your projects, from full-featured to lightweight.
 3. **Do you just need to share notebooks as static files?**
    - Yes -> [Tier 3: Static Export](./tier-3-static-export.md)
 
-## Migrating from a full Celine copy?
+## Migrating from a full Eclair copy?
 
 See [Migration from Copy](./migration-from-copy.md) for step-by-step instructions.
 
 ## Templates
 
-Ready-to-use starter files for each tier are in `templates/` at the Celine repo root.
+Ready-to-use starter files for each tier are in `templates/` at the Eclair repo root.

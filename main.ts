@@ -15,12 +15,12 @@ import { loadConfig } from "./src/config.ts";
 // Parse --root flag for multi-project support
 // See docs/multi-project-architecture.md
 const cliArgs = parseArgs(Deno.args, { string: ["root"], alias: { r: "root" } });
-const celineRoot = new URL(".", import.meta.url).pathname;
+const eclairRoot = new URL(".", import.meta.url).pathname;
 const contentRoot = cliArgs.root
   ? resolve(Deno.cwd(), cliArgs.root) + "/"
-  : celineRoot;
+  : eclairRoot;
 
-// Load optional project config (celine.config.ts in content root)
+// Load optional project config (eclair.config.ts in content root)
 const projectConfig = await loadConfig(contentRoot);
 if (projectConfig) {
   console.log(`[Config] Project: ${projectConfig.project}`);
@@ -48,8 +48,8 @@ if (cliArgs.root) {
   console.log(`[Root] Serving content from: ${contentRoot}`);
 }
 
-// Path to pre-built frontend HTML (always from Celine's own directory)
-const indexHtmlPath = join(celineRoot, "frontend/index.html");
+// Path to pre-built frontend HTML (always from Eclair's own directory)
+const indexHtmlPath = join(eclairRoot, "frontend/index.html");
 
 // API: Fetch proxy - allows browser to fetch any URL without CORS issues
 // Now with caching and in-flight deduplication
@@ -87,7 +87,7 @@ app.post("/api/fetch", async (c) => {
 });
 
 // API: Cache management endpoints
-// API: Project config (from celine.config.ts in content root)
+// API: Project config (from eclair.config.ts in content root)
 app.get("/api/config", (c) => {
   return c.json(projectConfig ?? null);
 });
@@ -639,7 +639,7 @@ async function scanExamplesDir(basePath: string): Promise<ExampleFile[]> {
 // API: List examples from filesystem
 app.get("/api/examples", async (c) => {
   try {
-    const examplesDir = join(celineRoot, "examples");
+    const examplesDir = join(eclairRoot, "examples");
 
     // Check if examples directory exists
     try {
@@ -1209,7 +1209,7 @@ app.get("/*", async (c) => {
 const port = parseInt(Deno.env.get("PORT") || String(projectConfig?.server?.port ?? 8030));
 
 if (!Deno.env.get("DENO_DEPLOYMENT_ID") && !Deno.env.get("valtown")) {
-  console.log(`Celine Notebook running at http://localhost:${port}`);
+  console.log(`Eclair running at http://localhost:${port}`);
   Deno.serve({ port }, app.fetch);
 }
 
