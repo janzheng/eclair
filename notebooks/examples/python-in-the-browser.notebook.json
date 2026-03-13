@@ -1,0 +1,82 @@
+{
+  "name": "🐍 Python in the Browser",
+  "order": 8,
+  "autoRun": true,
+  "metadata": {
+    "slug": "python",
+    "autoRun": true,
+    "createdAt": "2026-03-12T00:00:00.000Z"
+  },
+  "cells": [
+    {
+      "id": "cell-intro",
+      "type": "markdown",
+      "content": "# Python in the Browser\n\nThis notebook runs **real Python** entirely in your browser using [Pyodide](https://pyodide.org/) — a full CPython interpreter compiled to WebAssembly. No server, no install, no setup.\n\nPyodide includes the Python standard library and supports popular packages like **NumPy**, **pandas**, **scipy**, **matplotlib**, and more — all running client-side.\n\n> [!INFO]\n> The first cell loads the Pyodide runtime (~10MB). Subsequent Python cells reuse the same interpreter, so packages only need to be loaded once.",
+      "order": 0,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-pyodide-loader",
+      "type": "code",
+      "name": "py",
+      "content": "// Load Pyodide runtime — this cell is reused by all Python cells below\nconst { loadPyodide } = await import('https://cdn.jsdelivr.net/pyodide/v0.26.3/full/pyodide.mjs');\nconst pyodide = await loadPyodide();\n\n// Helper: run Python and return the result\nfunction run(code) {\n  return pyodide.runPython(code);\n}\n\n// Helper: load packages then run\nasync function runWithPackages(packages, code) {\n  await pyodide.loadPackage(packages);\n  return pyodide.runPython(code);\n}\n\nreturn { run, runWithPackages };",
+      "description": "## Pyodide Runtime\n\nLoads the Python interpreter. Other cells reference this as `@py`.",
+      "showDescription": true,
+      "order": 1,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-hello-python",
+      "type": "code",
+      "content": "// Simple Python — no packages needed\nconst result = @py.run(`\nimport sys\nimport math\n\nlines = []\nlines.append(f\"Python {sys.version}\")\nlines.append(f\"π = {math.pi}\")\nlines.append(f\"e = {math.e}\")\nlines.append(f\"√2 = {math.sqrt(2)}\")\nlines.append(f\"20! = {math.factorial(20):,}\")\nchr(10).join(lines)\n`);\n\nreturn htl.html`<div class=\"p-4 bg-blue-50 rounded-lg\">\n  <h3 class=\"font-bold mb-2\">Hello from Python!</h3>\n  <pre class=\"text-sm\">${result}</pre>\n</div>`;",
+      "description": "## Hello Python\n\nRun basic Python using the standard library — no extra packages required.",
+      "showDescription": true,
+      "order": 2,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-numpy-stats",
+      "type": "code",
+      "content": "// NumPy statistics — loaded on demand\nconst result = await @py.runWithPackages(['numpy'], `\nimport numpy as np\n\nnp.random.seed(42)\nx = np.random.randn(10000)\n\nimport json\njson.dumps({\n    'samples': int(len(x)),\n    'mean': round(float(x.mean()), 4),\n    'std': round(float(x.std()), 4),\n    'min': round(float(x.min()), 4),\n    'max': round(float(x.max()), 4),\n    'median': round(float(np.median(x)), 4),\n    'q25': round(float(np.percentile(x, 25)), 4),\n    'q75': round(float(np.percentile(x, 75)), 4),\n})\n`);\n\nconst stats = JSON.parse(result);\nreturn stats;",
+      "description": "## NumPy Statistics\n\nGenerate 10,000 random samples and compute descriptive statistics. Returns a JSON object rendered as the built-in JSON viewer.",
+      "showDescription": true,
+      "order": 3,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-numpy-histogram",
+      "type": "code",
+      "name": "histogram_data",
+      "content": "// Compute a histogram in Python, visualize with Observable Plot\nconst result = await @py.runWithPackages(['numpy'], `\nimport numpy as np\nimport json\n\nnp.random.seed(42)\nx = np.random.randn(5000)\n\ncounts, edges = np.histogram(x, bins=40)\nbins = [{'x0': float(edges[i]), 'x1': float(edges[i+1]), 'count': int(counts[i])} for i in range(len(counts))]\njson.dumps(bins)\n`);\n\nconst bins = JSON.parse(result);\n\nreturn Plot.plot({\n  width: 600,\n  height: 300,\n  marks: [\n    Plot.rectY(bins, {x1: \"x0\", x2: \"x1\", y: \"count\", fill: \"steelblue\", tip: true}),\n    Plot.ruleY([0])\n  ],\n  x: { label: \"Value\" },\n  y: { label: \"Count\" }\n});",
+      "description": "## Histogram\n\nCompute a histogram with NumPy, then render it with Observable Plot. This shows how Python and JavaScript work together — Python crunches numbers, JS handles visualization.",
+      "showDescription": true,
+      "order": 4,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-pandas",
+      "type": "code",
+      "content": "// Pandas DataFrame — yes, it works in the browser!\nconst result = await @py.runWithPackages(['pandas'], `\nimport pandas as pd\nimport numpy as np\nimport json\n\nnp.random.seed(42)\n\n# Create a DataFrame like you would in a Jupyter notebook\ndf = pd.DataFrame({\n    'city': ['Tokyo', 'Delhi', 'Shanghai', 'São Paulo', 'Mumbai', 'Cairo', 'Beijing', 'Dhaka', 'Osaka', 'New York'],\n    'country': ['Japan', 'India', 'China', 'Brazil', 'India', 'Egypt', 'China', 'Bangladesh', 'Japan', 'USA'],\n    'population_m': [37.4, 32.9, 29.2, 22.4, 21.7, 21.3, 20.9, 23.2, 19.1, 18.8],\n    'area_km2': [2191, 1484, 6341, 1521, 603, 3085, 16411, 306, 225, 783],\n    'gdp_per_capita': [42197, 2100, 12556, 8920, 2100, 3020, 12556, 1970, 42197, 65850]\n})\n\ndf['density'] = (df['population_m'] * 1e6 / df['area_km2']).round(0).astype(int)\ndf['total_gdp_b'] = (df['population_m'] * df['gdp_per_capita'] / 1000).round(1)\n\n# Use pandas groupby, describe, etc.\nsummary = df.groupby('country').agg(\n    cities=('city', 'count'),\n    total_pop=('population_m', 'sum'),\n    avg_density=('density', 'mean')\n).round(1)\n\n# Return both the full table and the summary\njson.dumps({\n    'cities': json.loads(df.to_json(orient='records')),\n    'by_country': json.loads(summary.reset_index().to_json(orient='records'))\n})\n`);\n\nconst data = JSON.parse(result);\n\n// Render the cities table (auto data-table) and a bar chart\nconst chart = Plot.plot({\n  width: 600, height: 250,\n  marginLeft: 80,\n  marks: [\n    Plot.barX(data.cities, {y: \"city\", x: \"population_m\", fill: \"country\", tip: true, sort: {y: \"-x\"}}),\n    Plot.ruleX([0])\n  ],\n  x: { label: \"Population (millions)\" },\n  color: { legend: true }\n});\n\nreturn htl.html`<div>\n  ${chart}\n  <details class=\"mt-4\"><summary class=\"cursor-pointer font-medium\">View raw data</summary>\n    <pre class=\"text-xs mt-2 p-2 bg-gray-50 rounded overflow-auto\">${JSON.stringify(data.cities, null, 2)}</pre>\n  </details>\n</div>`;",
+      "description": "## Pandas DataFrame\n\nFull pandas support — create DataFrames, groupby, aggregate, and pipe the results into Observable Plot. First load is ~15MB but it's cached after that.",
+      "showDescription": true,
+      "order": 5,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-python-list-comp",
+      "type": "code",
+      "content": "// Python list comprehensions and functional programming\nconst result = @py.run(`\nimport json\n\n# Fibonacci sequence\ndef fib(n):\n    a, b = 0, 1\n    for _ in range(n):\n        yield a\n        a, b = b, a + b\n\nfibs = list(fib(20))\n\n# Primes via sieve\ndef sieve(n):\n    is_prime = [True] * (n + 1)\n    is_prime[0] = is_prime[1] = False\n    for i in range(2, int(n**0.5) + 1):\n        if is_prime[i]:\n            for j in range(i*i, n + 1, i):\n                is_prime[j] = False\n    return [i for i in range(n + 1) if is_prime[i]]\n\nprimes = sieve(100)\n\njson.dumps({\n    'fibonacci_first_20': fibs,\n    'primes_under_100': primes,\n    'prime_count': len(primes),\n    'largest_prime': primes[-1]\n})\n`);\n\nreturn JSON.parse(result);",
+      "description": "## Classic Algorithms\n\nFibonacci generator and Sieve of Eratosthenes — idiomatic Python running in your browser.",
+      "showDescription": true,
+      "order": 6,
+      "visibility": "visible"
+    },
+    {
+      "id": "cell-outro",
+      "type": "markdown",
+      "content": "## How It Works\n\n1. **Pyodide** compiles CPython to WebAssembly, so the full Python interpreter runs in the browser\n2. The `@py` cell loads the runtime once — all other cells reuse it\n3. Python code runs via `@py.run()` (stdlib only) or `@py.runWithPackages()` (with pip packages)\n4. Data flows between Python and JavaScript as JSON strings\n5. Python computes, JavaScript visualizes — best of both worlds\n\n### Available Packages\n\nPyodide ships with 100+ packages including: `numpy`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `sympy`, `networkx`, `pillow`, and [many more](https://pyodide.org/en/stable/usage/packages-in-pyodide.html).",
+      "order": 7,
+      "visibility": "visible"
+    }
+  ]
+}

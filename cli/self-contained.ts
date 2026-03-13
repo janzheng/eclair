@@ -60,6 +60,8 @@ export interface InlinedDeps {
   styles: Record<string, string>;
   /** Single bundled ESM containing CelineModule, htl, Plot, Inputs */
   esmBundle: string;
+  /** Optional: bundled CodeMirror 6 for lite-runner mode */
+  codeMirrorBundle?: string;
 }
 
 // ── Cache ───────────────────────────────────────────────────────────────
@@ -111,18 +113,25 @@ async function fetchWithCache(
  * Results are cached to disk for fast subsequent exports.
  */
 export async function fetchAllDependencies(
-  rootDir: string = Deno.cwd()
+  rootDir: string = Deno.cwd(),
+  _options: { liteRunner?: boolean; fullBundle?: boolean } = {}
 ): Promise<InlinedDeps> {
   const cacheDir = await ensureCacheDir(rootDir);
 
-  // Fetch UMD scripts and CSS in parallel
+  // Fetch UMD scripts, CSS, and ESM bundle in parallel
   const [umdScripts, styles, esmBundle] = await Promise.all([
     fetchUmdDeps(cacheDir),
     fetchCssDeps(cacheDir),
     bundleEsmDeps(cacheDir),
   ]);
 
-  return { umdScripts, styles, esmBundle };
+  // Optionally bundle CodeMirror for fully-offline interactive exports
+  let codeMirrorBundle: string | undefined;
+  if (_options.fullBundle) {
+    codeMirrorBundle = await bundleCodeMirrorDeps(cacheDir);
+  }
+
+  return { umdScripts, styles, esmBundle, codeMirrorBundle };
 }
 
 async function fetchUmdDeps(
@@ -168,6 +177,24 @@ async function bundleEsmDeps(cacheDir: string): Promise<string> {
   console.log("  Bundling ESM dependencies (CelineModule, Plot, htl, Inputs)...");
   const result = await bundle(
     new URL(`data:text/javascript,${encodeURIComponent(ESM_BUNDLE_ENTRY)}`)
+  );
+  await Deno.writeTextFile(cacheFile, result.code);
+  return result.code;
+}
+
+async function bundleCodeMirrorDeps(cacheDir: string): Promise<string> {
+  const cacheFile = join(cacheDir, "codemirror-bundle.js");
+
+  try {
+    return await Deno.readTextFile(cacheFile);
+  } catch {
+    // Not cached, bundle
+  }
+
+  const { CODEMIRROR_BUNDLE_ENTRY } = await import("./lite-runner-runtime.ts");
+  console.log("  Bundling CodeMirror 6 (editors, JS + Python language support)...");
+  const result = await bundle(
+    new URL(`data:text/javascript,${encodeURIComponent(CODEMIRROR_BUNDLE_ENTRY)}`)
   );
   await Deno.writeTextFile(cacheFile, result.code);
   return result.code;
@@ -261,6 +288,7 @@ export function generateInlineHead(
     .json-viewer-output .json-pre { margin: 0 !important; padding: 0.75rem !important; font-family: ui-monospace, monospace !important; font-size: 0.8125rem !important; line-height: 1.5 !important; color: #1f2937 !important; background: #f9fafb !important; overflow: auto; max-height: 400px; }
     .json-viewer-output .copy-btn { padding: 0.25rem 0.5rem; border: 1px solid #d1d5db; border-radius: 0.25rem; background: white; font-size: 0.75rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; flex-direction: row; }
     .json-viewer-output .copy-btn:hover { background: #f3f4f6; }
+    .json-viewer-output .copy-btn svg { display: inline-block; vertical-align: middle; }
     /* JSON syntax coloring — matches Monaco json-light theme */
     .json-key { color: #a31515; }
     .json-string { color: #0451a5; }
@@ -270,6 +298,24 @@ export function generateInlineHead(
     .json-bracket { color: #1f2937; }
     .json-collapsed { color: #9ca3af; font-style: italic; cursor: pointer; }
     .json-collapsed:hover { color: #6b7280; }
+    /* Callout / admonition styles (GitHub-style > [!NOTE] etc.) */
+    .callout { border-left: 4px solid #d1d5db; border-radius: 0.375rem; padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.9375rem; }
+    .callout .callout-title { font-weight: 600; margin-bottom: 0.25rem; text-transform: capitalize; }
+    .callout p:last-child { margin-bottom: 0; }
+    .callout-note { background: #eff6ff; border-color: #3b82f6; color: #1e3a5f; }
+    .callout-note .callout-title { color: #2563eb; }
+    .callout-tip { background: #f0fdf4; border-color: #22c55e; color: #14532d; }
+    .callout-tip .callout-title { color: #16a34a; }
+    .callout-info { background: #eff6ff; border-color: #06b6d4; color: #164e63; }
+    .callout-info .callout-title { color: #0891b2; }
+    .callout-important { background: #faf5ff; border-color: #a855f7; color: #3b0764; }
+    .callout-important .callout-title { color: #9333ea; }
+    .callout-warning { background: #fffbeb; border-color: #f59e0b; color: #78350f; }
+    .callout-warning .callout-title { color: #d97706; }
+    .callout-caution { background: #fef2f2; border-color: #ef4444; color: #7f1d1d; }
+    .callout-caution .callout-title { color: #dc2626; }
+    /* Observable output pre blocks */
+    .observablehq pre, .cell-output pre { color: #1f2937; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 0.375rem; padding: 0.75rem; font-family: ui-monospace, monospace; font-size: 0.8125rem; line-height: 1.5; overflow: auto; }
   </style>
   <script>
     /* Interactive component factories for self-contained exports */
@@ -476,7 +522,18 @@ export function generateInlineHead(
     document.querySelectorAll('[data-markdown]').forEach(el => {
       const md = el.getAttribute('data-markdown');
       if (md) {
-        el.innerHTML = window.marked.parse(md);
+        let html = window.marked.parse(md);
+        // Post-process: convert GitHub-style callouts > [!NOTE], > [!TIP], etc.
+        html = html.replace(/<blockquote>\\s*<p>\\s*\\[!(NOTE|TIP|INFO|IMPORTANT|WARNING|WARN|CAUTION)\\]\\s*(?:<br\\s*\\/?>)?\\s*([\\s\\S]*?)<\\/p>\\s*<\\/blockquote>/gi,
+          function(m, type, body) {
+            type = type.toUpperCase();
+            if (type === 'WARN') type = 'WARNING';
+            var title = type.charAt(0) + type.slice(1).toLowerCase();
+            var icons = { NOTE: '\\u{1F4DD}', TIP: '\\u{1F4A1}', INFO: '\\u{2139}\\uFE0F', IMPORTANT: '\\u{2757}', WARNING: '\\u{26A0}\\uFE0F', CAUTION: '\\u{1F6D1}' };
+            return '<div class="callout callout-' + type.toLowerCase() + '"><p class="callout-title">' + (icons[type] || '') + ' ' + title + '</p><p>' + body.trim() + '</p></div>';
+          }
+        );
+        el.innerHTML = html;
       }
     });
 
@@ -485,6 +542,65 @@ export function generateInlineHead(
   </script>`;
 
   return [cssBlocks, prefetchScript, componentScript, umdBlocks, esmLoaderScript].join("\n");
+}
+
+/**
+ * Generate the inline <head> for Lite Runner (interactive) exports.
+ * Extends the standard inline head with CodeMirror editor support.
+ */
+export function generateLiteRunnerHead(
+  deps: InlinedDeps,
+  options: {
+    prefetchedData?: Record<string, unknown>;
+    liteRunnerCSS: string;
+  }
+): string {
+  const { prefetchedData = {}, liteRunnerCSS } = options;
+
+  // Get the standard head (CSS, prefetch, components, UMD, ESM)
+  const standardHead = generateInlineHead(deps, { prefetchedData });
+
+  // CodeMirror 6 — use bundled version if available, otherwise load from CDN
+  let codeMirrorLoader: string;
+  if (deps.codeMirrorBundle) {
+    codeMirrorLoader = `<script type="module">
+    try {
+      const code = ${JSON.stringify(deps.codeMirrorBundle)};
+      const blob = new Blob([code], { type: 'text/javascript' });
+      const url = URL.createObjectURL(blob);
+      const mod = await import(url);
+      URL.revokeObjectURL(url);
+      window._CodeMirror = { EditorView: mod.EditorView, EditorState: mod.EditorState, basicSetup: mod.basicSetup, javascript: mod.javascript, python: mod.python };
+    } catch (e) {
+      console.warn('[LiteRunner] Bundled CodeMirror failed to load, using textarea fallback:', e);
+    }
+  </script>`;
+  } else {
+    codeMirrorLoader = `<script type="module">
+    try {
+      const [
+        { EditorView, basicSetup },
+        { EditorState },
+        { javascript },
+        { python },
+      ] = await Promise.all([
+        import('https://esm.sh/@codemirror/basic-setup@0.20.0'),
+        import('https://esm.sh/@codemirror/state@0.20.0'),
+        import('https://esm.sh/@codemirror/lang-javascript@0.20.0'),
+        import('https://esm.sh/@codemirror/lang-python@0.20.0'),
+      ]);
+      window._CodeMirror = { EditorView, EditorState, basicSetup, javascript, python };
+    } catch (e) {
+      console.warn('[LiteRunner] CodeMirror failed to load from CDN, using textarea fallback:', e);
+      window._cdnLoadFailed = true;
+    }
+  </script>`;
+  }
+
+  // Lite Runner CSS
+  const liteRunnerStyle = `<style>\n${liteRunnerCSS}\n</style>`;
+
+  return [standardHead, liteRunnerStyle, codeMirrorLoader].join("\n");
 }
 
 /**
