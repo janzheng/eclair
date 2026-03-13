@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Celine Runtime Example</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; color: #333; }
+    h1 { font-size: 1.5rem; }
+    .celine-chart { margin: 1.5rem 0; min-height: 100px; }
+    .celine-chart svg { max-width: 100%; }
+    .loading { color: #999; font-style: italic; }
+    pre { background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <h1>Celine Runtime Example</h1>
+  <p>This page embeds Observable Plot charts using the <code>@celine/celine</code> runtime from JSR.</p>
+
+  <h2>Interactive Scatter Plot</h2>
+  <celine name="scatter">
+    const data = Array.from({ length: 50 }, (_, i) => ({
+      x: i,
+      y: Math.sin(i * 0.3) * 20 + Math.random() * 10 + 30,
+      category: i % 3 === 0 ? "A" : i % 3 === 1 ? "B" : "C"
+    }));
+    return Plot.plot({
+      color: { legend: true },
+      marks: [
+        Plot.dot(data, { x: "x", y: "y", fill: "category", r: 4 }),
+        Plot.linearRegressionY(data, { x: "x", y: "y", stroke: "#999", strokeDasharray: "4,4" })
+      ]
+    });
+  </celine>
+
+  <h2>Bar Chart</h2>
+  <celine name="bars">
+    const data = [
+      { name: "Alpha", value: 42 },
+      { name: "Beta", value: 28 },
+      { name: "Gamma", value: 65 },
+      { name: "Delta", value: 51 },
+      { name: "Epsilon", value: 37 }
+    ];
+    return Plot.plot({
+      x: { label: null },
+      y: { grid: true },
+      marks: [
+        Plot.barY(data, { x: "name", y: "value", fill: "steelblue" }),
+        Plot.ruleY([0])
+      ]
+    });
+  </celine>
+
+  <script type="module">
+    // --- Celine Runtime Loader ---
+    // Lazy-loads @celine/celine from JSR + Observable Plot + D3
+
+    async function loadCelineRuntime() {
+      const [{ CelineModule }, Plot, d3, htl] = await Promise.all([
+        import('https://esm.sh/jsr/@celine/celine@7.0.1'),
+        import('https://esm.run/@observablehq/plot@0.6.16'),
+        import('https://cdn.jsdelivr.net/npm/d3@7/+esm'),
+        import('https://esm.run/htl@0.3.1'),
+      ]);
+      window.Plot = Plot;
+      window.d3 = d3;
+      window.htl = htl;
+      window.celine = CelineModule.usingNewObservableRuntimeAndModule(document);
+    }
+
+    // --- <celine> Tag Parser ---
+    // Extracts <celine> blocks and replaces with executable divs
+
+    function processCelineBlocks() {
+      const celineTags = document.querySelectorAll('celine');
+      celineTags.forEach((tag, i) => {
+        const name = tag.getAttribute('name') || `celine-cell-${i}`;
+        const code = tag.textContent.trim();
+        const div = document.createElement('div');
+        div.className = 'celine-chart';
+        div.dataset.cellName = name;
+        div.dataset.cellCode = btoa(unescape(encodeURIComponent(code)));
+        div.innerHTML = '<span class="loading">Loading chart...</span>';
+        tag.replaceWith(div);
+      });
+    }
+
+    // --- Chart Executor ---
+    // Runs code blocks with Plot, d3, htl, celine available
+
+    async function runCelineCharts() {
+      const cells = document.querySelectorAll('.celine-chart[data-cell-code]');
+      for (const el of cells) {
+        const code = decodeURIComponent(escape(atob(el.dataset.cellCode)));
+        try {
+          const fn = new Function('Plot', 'd3', 'htl', 'celine',
+            `return (async () => { ${code} })()`
+          );
+          const result = await fn(window.Plot, window.d3, window.htl, window.celine);
+          if (result instanceof Node) {
+            el.innerHTML = '';
+            el.appendChild(result);
+          } else if (result !== undefined) {
+            el.textContent = String(result);
+          }
+        } catch (err) {
+          el.innerHTML = `<pre style="color:red">${err.message}</pre>`;
+        }
+        el.removeAttribute('data-cell-code');
+      }
+    }
+
+    // --- Init ---
+    processCelineBlocks();
+    await loadCelineRuntime();
+    await runCelineCharts();
+  </script>
+</body>
+</html>
