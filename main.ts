@@ -10,6 +10,7 @@ import {
 } from "./src/inference.ts";
 import { FetchCache } from "./src/cache/mod.ts";
 import { TaskQueue } from "./src/queue/mod.ts";
+import { loadConfig } from "./src/config.ts";
 
 // Parse --root flag for multi-project support
 // See docs/multi-project-architecture.md
@@ -18,6 +19,12 @@ const celineRoot = new URL(".", import.meta.url).pathname;
 const contentRoot = cliArgs.root
   ? resolve(Deno.cwd(), cliArgs.root) + "/"
   : celineRoot;
+
+// Load optional project config (celine.config.ts in content root)
+const projectConfig = await loadConfig(contentRoot);
+if (projectConfig) {
+  console.log(`[Config] Project: ${projectConfig.project}`);
+}
 
 const app = new Hono();
 
@@ -80,6 +87,11 @@ app.post("/api/fetch", async (c) => {
 });
 
 // API: Cache management endpoints
+// API: Project config (from celine.config.ts in content root)
+app.get("/api/config", (c) => {
+  return c.json(projectConfig ?? null);
+});
+
 app.get("/api/cache/stats", (c) => {
   return c.json(fetchCache.stats());
 });
@@ -1194,7 +1206,7 @@ app.get("/*", async (c) => {
 });
 
 // Start server
-const port = parseInt(Deno.env.get("PORT") || "8030");
+const port = parseInt(Deno.env.get("PORT") || String(projectConfig?.server?.port ?? 8030));
 
 if (!Deno.env.get("DENO_DEPLOYMENT_ID") && !Deno.env.get("valtown")) {
   console.log(`Celine Notebook running at http://localhost:${port}`);

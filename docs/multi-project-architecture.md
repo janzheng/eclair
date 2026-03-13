@@ -142,9 +142,43 @@ This is a separate task in the CDC project repo, not part of Celine itself.
 7. Commit: notebooks/, data/, export/, scripts/, deno.json
 ```
 
+## Adoption Tiers
+
+Not every project needs the full notebook server. Three tiers of adoption:
+
+| Tier | Pattern | Update path |
+|------|---------|-------------|
+| **1: Full Server** | `$CELINE_PATH/main.ts --root .` | `git pull` canonical repo |
+| **2: Runtime Only** | Import `@celine/celine` from JSR | Bump JSR version |
+| **3: Static Export** | Generate HTML via CLI | Re-run export |
+
+See [docs/guides/README.md](./guides/README.md) for detailed setup guides per tier.
+
+## Templates
+
+Ready-to-use starter files for each tier in `templates/`:
+- `templates/tier-1-full-server/` — deno.json, .env.example, celine.config.ts
+- `templates/tier-2-runtime-only/` — minimal HTML page with `<celine>` charts
+- `templates/tier-3-static-export/` — export convenience script
+- `templates/skill/` — agent skill for consumer repos
+
+## Project Config (celine.config.ts)
+
+Consumer repos can optionally create a `celine.config.ts` at their root. Celine loads it at startup when `--root` is provided. Fields:
+- `project` — display name
+- `data` — paths to live data bundle and outputs
+- `notebookPolicy` — informational policies for agent skills (not enforced by server)
+- `server` — port override
+
+Exposed via `GET /api/config`. See `src/config.ts` for the full type definition.
+
+## Migrating from a Full Copy
+
+See [docs/guides/migration-from-copy.md](./guides/migration-from-copy.md).
+
 ## What NOT to do
 
 - **No git submodules** — confusing for non-devs, `$CELINE_PATH` is simpler
-- **No JSR/npm publishing** — adds version management for no benefit at this scale
+- **No JSR/npm publishing of celine-notebook** — adds version management for no benefit at this scale
 - **No copying Celine into projects** — that's the current problem
 - **No bundling Celine runtime into projects** — creates copies, causes drift
