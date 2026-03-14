@@ -349,6 +349,7 @@
                           >
                             <option value="server">Server default (from .env)</option>
                             <option value="anthropic">Anthropic (Claude)</option>
+                            <option value="openai">OpenAI (GPT)</option>
                             <option value="groq">Groq (Llama)</option>
                             <option value="custom">Custom (OpenAI-compatible)</option>
                           </select>
@@ -375,6 +376,18 @@
                             x-model="aiSettings.anthropicModel"
                             @change="saveAiSettings()"
                             placeholder="claude-sonnet-4-20250514"
+                            class="w-full px-2 py-1 text-sm border rounded font-mono"
+                          >
+                        </div>
+
+                        <!-- OpenAI model -->
+                        <div x-show="aiSettings.provider === 'openai'">
+                          <label class="text-sm font-medium text-gray-500 block mb-0.5">Model</label>
+                          <input
+                            type="text"
+                            x-model="aiSettings.openaiModel"
+                            @change="saveAiSettings()"
+                            placeholder="gpt-5.4"
                             class="w-full px-2 py-1 text-sm border rounded font-mono"
                           >
                         </div>
