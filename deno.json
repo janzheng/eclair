@@ -1,5 +1,5 @@
 {
-  "name": "@celine/eclair",
+  "name": "@yawnxyz/eclair",
   "version": "0.1.0",
   "exports": {
     ".": "./main.ts",
