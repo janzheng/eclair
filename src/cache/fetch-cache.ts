@@ -66,8 +66,18 @@ function getTtlForUrl(url: string): number {
   return 5 * 60 * 1000; // Default 5 minutes
 }
 
+class FetchHttpError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "FetchHttpError";
+    this.status = status;
+  }
+}
+
 /**
- * Generate a deterministic cache key from URL and options
+ * Generate a deterministic cache key from URL and cache-safe options.
  */
 function generateCacheKey(url: string, options?: RequestInit): string {
   const normalizedOptions = options
@@ -75,8 +85,8 @@ function generateCacheKey(url: string, options?: RequestInit): string {
         Object.keys(options)
           .sort()
           .reduce((acc, key) => {
-            // Skip body and signal from cache key
-            if (key !== 'body' && key !== 'signal') {
+            // Skip signal from cache key; non-GET/HEAD requests bypass cache entirely.
+            if (key !== 'signal') {
               acc[key] = (options as Record<string, unknown>)[key];
             }
             return acc;
@@ -239,7 +249,19 @@ export class FetchCache {
     cacheOptions: FetchOptions = {}
   ): Promise<FetchResult> {
     const { ttl, skipCache, forceRefresh, binary } = cacheOptions;
+    const method = (options?.method || 'GET').toUpperCase();
+    const cacheable = method === 'GET' || method === 'HEAD';
     const cacheKey = generateCacheKey(url, options);
+
+    if (!cacheable) {
+      this.misses++;
+      const entry = await this.doFetch(url, options, binary, ttl);
+      return {
+        data: entry.data,
+        contentType: entry.contentType,
+        fromCache: false,
+      };
+    }
 
     // Skip cache if requested
     if (!skipCache && !forceRefresh) {
@@ -309,6 +331,15 @@ export class FetchCache {
   ): Promise<CacheEntry> {
     const response = await fetch(url, options || {});
     const contentType = response.headers.get('content-type') || '';
+
+    if (!response.ok) {
+      const errorBody = await response.text().catch(() => '');
+      const detail = errorBody.trim().slice(0, 200);
+      const message = detail
+        ? `Upstream fetch failed with HTTP ${response.status}: ${detail}`
+        : `Upstream fetch failed with HTTP ${response.status}`;
+      throw new FetchHttpError(response.status, message);
+    }
 
     let data: unknown;
     let size: number;

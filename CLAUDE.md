@@ -66,9 +66,9 @@ deno run -A cli/export.ts --all-notebooks --full-bundle --root /path -o ./export
 
 ## Environment variables
 
-- `ANTHROPIC_API_KEY` / `GROQ_API_KEY` / `CUSTOM_API_KEY` — for AI chat
-- `INFERENCE_PROVIDER` — `"anthropic"` (default), `"groq"`, or `"custom"`
-- `ANTHROPIC_MODEL` / `GROQ_MODEL` / `CUSTOM_MODEL` — override default model names
+- `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GROQ_API_KEY` / `CUSTOM_API_KEY` — for AI chat
+- `INFERENCE_PROVIDER` — `"anthropic"` (default), `"openai"`, `"groq"`, or `"custom"`
+- `ANTHROPIC_MODEL` / `OPENAI_MODEL` / `GROQ_MODEL` / `CUSTOM_MODEL` — override default model names
 - `CUSTOM_BASE_URL` — base URL for custom OpenAI-compatible provider
 - `PORT` — server port (default 8030)
 

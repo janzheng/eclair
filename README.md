@@ -73,12 +73,13 @@ Upload data via the UI with drag-and-drop or the inline Monaco editor.
 
 ### AI Chat
 
-Generate visualization code from natural language. Supports Anthropic Claude and Groq as inference providers. The AI has context about your notebook cells, @variables, and available data files.
+Generate visualization code from natural language. Supports Anthropic Claude, OpenAI, and Groq as inference providers. The AI has context about your notebook cells, @variables, and available data files.
 
 ```bash
 # Configure in .env
 ANTHROPIC_API_KEY=sk-...
-INFERENCE_PROVIDER=anthropic  # or "groq" or "custom"
+OPENAI_API_KEY=sk-...
+INFERENCE_PROVIDER=anthropic  # or "openai", "groq", "custom"
 
 # Custom OpenAI-compatible provider (OpenRouter, Together, local, etc.)
 CUSTOM_API_KEY=sk-...
@@ -301,9 +302,11 @@ deno check main.ts         # Type check
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ANTHROPIC_API_KEY` | — | Claude API key for AI chat |
+| `OPENAI_API_KEY` | — | OpenAI API key |
 | `GROQ_API_KEY` | — | Groq API key (alternative provider) |
-| `INFERENCE_PROVIDER` | `anthropic` | `"anthropic"`, `"groq"`, or `"custom"` |
+| `INFERENCE_PROVIDER` | `anthropic` | `"anthropic"`, `"openai"`, `"groq"`, or `"custom"` |
 | `ANTHROPIC_MODEL` | `claude-sonnet-4-20250514` | Override default Anthropic model |
+| `OPENAI_MODEL` | `gpt-5.4` | Override default OpenAI model |
 | `GROQ_MODEL` | `llama3-70b-8192` | Override default Groq model |
 | `CUSTOM_API_KEY` | — | API key for custom OpenAI-compatible provider |
 | `CUSTOM_BASE_URL` | — | Base URL for custom provider |
@@ -329,5 +332,17 @@ cp $ECLAIR_PATH/templates/skill/SKILL.md skills/eclair/
 ```
 
 The skill teaches agents how to edit notebooks, validate data references, and run exports for the correct tier.
+
+### Installing the Eclair Skill for Claude Code
+
+To give Claude Code knowledge of Eclair's notebook format and APIs, install the agent skill into your project:
+
+```bash
+# From your project directory
+mkdir -p .claude/skills/eclair
+cp $ECLAIR_PATH/templates/skill/SKILL.md .claude/skills/eclair/SKILL.md
+```
+
+Once installed, Claude Code will automatically use the skill when working with `.notebook.json` files, data references, and export commands.
 
 <!-- TODO: Update templates and skill to use JSR imports (@celine/eclair) instead of $ECLAIR_PATH file references once published to JSR -->

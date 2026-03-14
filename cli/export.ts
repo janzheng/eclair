@@ -11,6 +11,7 @@
 
 import { parseArgs } from "@std/cli/parse-args";
 import { join, dirname, basename, extname, resolve } from "@std/path";
+import { autoReturnLastExpression } from "../src/auto-return.ts";
 
 // Lazy-loaded export module (only needed for image/PDF capture, not for --all-notebooks HTML export)
 async function getExportModule() {
@@ -818,6 +819,8 @@ export function generateSelfContainedHtml(
       // Transform @variable references to window._notebook.variable (same as live app's wrapCellCode)
       let transformedContent = cell.content.replace(/@([a-zA-Z_][a-zA-Z0-9_]*)/g, 'window._notebook.$1');
       const escapedContent = transformedContent.replace(/<\/script>/gi, "<\\/script>");
+      // Auto-return the last expression so multi-statement cells produce visible results
+      const autoReturnedContent = autoReturnLastExpression(escapedContent);
 
       // Determine variable name for storing result (cell.name or slug of cell.id)
       const varName = cell.name || cell.id.replace(/[^a-zA-Z0-9]/g, '_');
@@ -838,7 +841,7 @@ window._prevCell = window._prevCell.then(async () => {
   const inspector = new window._CelineInspector(output);
   try {
     const result = await (async () => {
-${escapedContent}
+${autoReturnedContent}
     })();
     if (result !== undefined) {
       // Store result in notebook namespace for @variable references

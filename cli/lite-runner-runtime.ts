@@ -64,11 +64,46 @@ function parseCellDependencies(content) {
   return { inputs: [...refs], cleanedCode };
 }
 
+function autoReturnLastExpression(code) {
+  const trimmed = code.trimEnd();
+  if (!trimmed) return code;
+  const NON_RETURNABLE = /^(const |let |var |if\\s*[\\({]|else\\s|else\\{|for\\s*[\\({]|while\\s*[\\({]|do\\s*[\\{]|do\\s|switch\\s*\\(|try\\s*\\{|try\\s|catch\\s*\\(|finally\\s*\\{|throw |class |function[\\s*(]|function\\*|async\\s+function|import |export |return\\b|break\\b|continue\\b|\\/\\/|\\/\\*|\\{)/;
+  let depth = 0, inString = null, inLC = false, inBC = false, tplDepth = 0, last = 0;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i], nx = trimmed[i + 1];
+    if (inLC) { if (ch === '\\n') inLC = false; continue; }
+    if (inBC) { if (ch === '*' && nx === '/') { inBC = false; i++; } continue; }
+    if (inString) {
+      if (ch === '\\\\') { i++; continue; }
+      if (inString === '\`') {
+        if (ch === '\`') { inString = null; continue; }
+        if (ch === '$' && nx === '{') { tplDepth++; inString = null; depth++; i++; continue; }
+      } else if (ch === inString) { inString = null; }
+      continue;
+    }
+    if (tplDepth > 0 && ch === '}' && depth > 0) { depth--; tplDepth--; inString = '\`'; continue; }
+    if (ch === '"' || ch === "'" || ch === '\`') { inString = ch; continue; }
+    if (ch === '/' && nx === '/') { inLC = true; i++; continue; }
+    if (ch === '/' && nx === '*') { inBC = true; i++; continue; }
+    if (ch === '{' || ch === '(' || ch === '[') { depth++; continue; }
+    if (ch === '}' || ch === ')' || ch === ']') { depth--; continue; }
+    if (depth === 0 && (ch === ';' || ch === '\\n')) {
+      let j = i + 1;
+      while (j < trimmed.length && ' \\t\\n\\r;'.includes(trimmed[j])) j++;
+      if (j < trimmed.length) last = j;
+    }
+  }
+  const stmt = trimmed.substring(last).trim();
+  if (!stmt || stmt.startsWith('//') || stmt.startsWith('/*') || NON_RETURNABLE.test(stmt)) return code;
+  const trailing = code.slice(trimmed.length);
+  return trimmed.substring(0, last) + 'return ' + trimmed.substring(last) + trailing;
+}
+
 function wrapForRuntime(content) {
   content = content.trim();
   if (content.includes('celine.cell(')) return content;
   if (content.startsWith('return ')) return content;
-  return 'return (async () => { ' + content + ' })()';
+  return 'return (async () => { ' + autoReturnLastExpression(content) + ' })()';
 }
 
 // ── Smart Output Rendering ──────────────────────────────────────────────

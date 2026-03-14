@@ -527,6 +527,9 @@ export function generateInlineHead(
       const md = el.getAttribute('data-markdown');
       if (md) {
         let html = window.marked.parse(md);
+        if (window.DOMPurify) {
+          html = window.DOMPurify.sanitize(html, { ADD_TAGS: ['iframe'], ADD_ATTR: ['target', 'allow', 'allowfullscreen'] });
+        }
         // Post-process: convert GitHub-style callouts > [!NOTE], > [!TIP], etc.
         html = html.replace(/<blockquote>\\s*<p>\\s*\\[!(NOTE|TIP|INFO|IMPORTANT|WARNING|WARN|CAUTION)\\]\\s*(?:<br\\s*\\/?>)?\\s*([\\s\\S]*?)<\\/p>\\s*<\\/blockquote>/gi,
           function(m, type, body) {

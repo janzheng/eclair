@@ -313,7 +313,7 @@ function notebookApp() {
     // AI provider settings (persisted to localStorage)
     // provider: 'server' means use server env vars (INFERENCE_PROVIDER)
     aiSettings: (() => {
-      const defaults = { provider: 'server', apiKey: '', anthropicModel: '', groqModel: '', customBaseUrl: '', customModel: '' };
+      const defaults = { provider: 'server', apiKey: '', anthropicModel: '', openaiModel: '', groqModel: '', customBaseUrl: '', customModel: '' };
       try { return JSON.parse(localStorage.getItem('eclair-ai-settings')) || defaults; }
       catch (_) { return defaults; }
     })(),
@@ -1723,7 +1723,7 @@ Use these task markers:
       // Check if this is a full HTML document
       if (this.pageContent.includes('<!DOCTYPE') || this.pageContent.includes('<html')) {
         const parser = new DOMParser();
-        const doc = parser.parseFromString(this.pageContent, 'text/html');
+        const doc = parser.parseFromString(bodyContent, 'text/html');
 
         // Extract and inject head styles into the main document
         // Scope ALL selectors to .page-preview container
@@ -1780,15 +1780,19 @@ Use these task markers:
         window.notebook = this.getNotebookContext();
       }
 
+      // Execute scripts sequentially, awaiting each one so async scripts
+      // (e.g., await fetch, await celineReady) complete before the next starts
+      const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
       for (const oldScript of scripts) {
-        const newScript = document.createElement('script');
-        Array.from(oldScript.attributes).forEach(attr => {
-          newScript.setAttribute(attr.name, attr.value);
-        });
-        // Transform @variable references to notebook.variable (safe: skips strings/comments)
-        newScript.textContent = this._replaceAtRefs(oldScript.textContent, name => 'notebook.' + name);
-        // Replace old with new (this triggers execution)
-        oldScript.parentNode.replaceChild(newScript, oldScript);
+        const code = this._replaceAtRefs(oldScript.textContent, name => 'notebook.' + name);
+        try {
+          const fn = new AsyncFunction('Plot', 'htl', 'Inputs', 'd3', 'celine', 'notebook', code);
+          await fn(window.Plot, window.htl, window.Inputs, window.d3, window.celine, window.notebook);
+        } catch (e) {
+          console.error('[Page] Script execution error:', e);
+        }
+        // Remove the original script tag so it doesn't re-execute
+        oldScript.remove();
       }
 
       // Render {@variable} placeholders with actual content
@@ -1920,15 +1924,17 @@ Use these task markers:
         window.notebook = this.getNotebookContext();
       }
 
+      // Execute scripts sequentially, awaiting each one for proper async ordering
+      const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
       for (const oldScript of scripts) {
-        const newScript = document.createElement('script');
-        Array.from(oldScript.attributes).forEach(attr => {
-          if (attr.name === 'contenteditable' || attr.name === 'class') return;
-          newScript.setAttribute(attr.name, attr.value);
-        });
-        // Transform @variable references to notebook.variable (safe: skips strings/comments)
-        newScript.textContent = this._replaceAtRefs(oldScript.textContent, name => 'notebook.' + name);
-        oldScript.parentNode.replaceChild(newScript, oldScript);
+        const code = this._replaceAtRefs(oldScript.textContent, name => 'notebook.' + name);
+        try {
+          const fn = new AsyncFunction('Plot', 'htl', 'Inputs', 'd3', 'celine', 'notebook', code);
+          await fn(window.Plot, window.htl, window.Inputs, window.d3, window.celine, window.notebook);
+        } catch (e) {
+          console.error('[Slides] Script execution error:', e);
+        }
+        oldScript.remove();
       }
 
       // Render {@variable} placeholders
@@ -3445,10 +3451,14 @@ Use these task markers:
           </template>
 
           <template x-if="viewMode === 'json'">
-            <div class="json-viewer-output" x-data="{ monacoInit: false }" x-init="
+            <div class="json-viewer-output" x-data="{ monacoInit: false, _jsonEditor: null }" x-effect="
+              // Dispose editor when this component is removed (Alpine x-effect cleanup)
+              return () => { if (_jsonEditor) { try { _jsonEditor.dispose(); } catch {} } };
+            " x-init="
               $nextTick(() => {
                 if (!monacoInit && window.ensureMonacoLoaded) {
                   monacoInit = true;
+                  const self = this;
                   const container = $el.querySelector('.json-container');
                   const jsonStr = JSON.stringify(data, null, 2);
                   const lineCount = jsonStr.split('\\n').length;
@@ -3494,6 +3504,7 @@ Use these task markers:
                     };
                     editor.onDidContentSizeChange(updateHeight);
                     setTimeout(updateHeight, 100);
+                    self._jsonEditor = editor;
                   });
                 }
               });
@@ -5890,9 +5901,23 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       let transformed = '';
       let i = 0;
       const stack = [{ type: 'code' }];
+      let lastSignificant = { type: 'start', value: '' };
 
       const isIdentStart = ch => /[a-zA-Z_]/.test(ch || '');
       const isIdentPart = ch => /[a-zA-Z0-9_]/.test(ch || '');
+      const regexKeywordSet = new Set(['return', 'throw', 'case', 'delete', 'void', 'typeof', 'instanceof', 'new', 'in', 'of', 'yield', 'await']);
+      const regexPunctuatorSet = new Set(['(', '{', '[', ',', ';', ':', '=', '!', '?', '&', '|', '^', '~', '+', '-', '*', '%', '<', '>', '${']);
+      const canStartRegex = () => {
+        if (!lastSignificant || lastSignificant.type === 'start') return true;
+        if (lastSignificant.type === 'word') return regexKeywordSet.has(lastSignificant.value);
+        return lastSignificant.type === 'punctuator' && regexPunctuatorSet.has(lastSignificant.value);
+      };
+      const notePunctuator = value => {
+        lastSignificant = { type: 'punctuator', value };
+      };
+      const noteWord = value => {
+        lastSignificant = { type: 'word', value };
+      };
 
       while (i < content.length) {
         const state = stack[stack.length - 1];
@@ -5943,10 +5968,18 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
             continue;
           }
 
+          if (ch === '/' && next !== '/' && next !== '*' && canStartRegex()) {
+            transformed += ch;
+            i += 1;
+            stack.push({ type: 'regexLiteral', inCharClass: false });
+            continue;
+          }
+
           if (state.type === 'templateExpr' && ch === '{') {
             state.braceDepth += 1;
             transformed += ch;
             i += 1;
+            notePunctuator('{');
             continue;
           }
 
@@ -5956,8 +5989,23 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
             const name = content.slice(i + 1, j);
             refs.push(name);
             transformed += replacer(name);
+            noteWord(name);
             i = j;
             continue;
+          }
+
+          if (isIdentStart(ch)) {
+            let j = i + 1;
+            while (isIdentPart(content[j])) j += 1;
+            const word = content.slice(i, j);
+            transformed += word;
+            noteWord(word);
+            i = j;
+            continue;
+          }
+
+          if (!/\s/.test(ch)) {
+            notePunctuator(ch);
           }
 
           transformed += ch;
@@ -5985,6 +6033,7 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
             transformed += '${';
             i += 2;
             stack.push({ type: 'templateExpr', braceDepth: 1 });
+            notePunctuator('${');
             continue;
           }
 
@@ -5995,6 +6044,33 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
             i += 1;
           } else if (ch === '`') {
             stack.pop();
+          }
+          continue;
+        }
+
+        if (state.type === 'regexLiteral') {
+          transformed += ch;
+          i += 1;
+          if (ch === '\\' && i < content.length) {
+            transformed += content[i];
+            i += 1;
+            continue;
+          }
+          if (ch === '[') {
+            state.inCharClass = true;
+            continue;
+          }
+          if (ch === ']' && state.inCharClass) {
+            state.inCharClass = false;
+            continue;
+          }
+          if (ch === '/' && !state.inCharClass) {
+            while (/[a-z]/i.test(content[i])) {
+              transformed += content[i];
+              i += 1;
+            }
+            stack.pop();
+            lastSignificant = { type: 'regex', value: '/' };
           }
           continue;
         }
@@ -6025,6 +6101,45 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       return this._scanAtRefs(content, replacer).transformed;
     },
 
+    /**
+     * Auto-return the last expression in multi-statement code so cells
+     * produce a visible result without explicit `return`.
+     */
+    _autoReturnLastExpression(code) {
+      const trimmed = code.trimEnd();
+      if (!trimmed) return code;
+      const NON_RETURNABLE = /^(const |let |var |if\s*[\({]|else\s|else\{|for\s*[\({]|while\s*[\({]|do\s*[\{]|do\s|switch\s*\(|try\s*\{|try\s|catch\s*\(|finally\s*\{|throw |class |function[\s*(]|function\*|async\s+function|import |export |return\b|break\b|continue\b|\/\/|\/\*|\{)/;
+      let depth = 0, inString = null, inLC = false, inBC = false, tplDepth = 0, last = 0;
+      for (let i = 0; i < trimmed.length; i++) {
+        const ch = trimmed[i], nx = trimmed[i + 1];
+        if (inLC) { if (ch === '\n') inLC = false; continue; }
+        if (inBC) { if (ch === '*' && nx === '/') { inBC = false; i++; } continue; }
+        if (inString) {
+          if (ch === '\\') { i++; continue; }
+          if (inString === '`') {
+            if (ch === '`') { inString = null; continue; }
+            if (ch === '$' && nx === '{') { tplDepth++; inString = null; depth++; i++; continue; }
+          } else if (ch === inString) { inString = null; }
+          continue;
+        }
+        if (tplDepth > 0 && ch === '}' && depth > 0) { depth--; tplDepth--; inString = '`'; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { inString = ch; continue; }
+        if (ch === '/' && nx === '/') { inLC = true; i++; continue; }
+        if (ch === '/' && nx === '*') { inBC = true; i++; continue; }
+        if (ch === '{' || ch === '(' || ch === '[') { depth++; continue; }
+        if (ch === '}' || ch === ')' || ch === ']') { depth--; continue; }
+        if (depth === 0 && (ch === ';' || ch === '\n')) {
+          let j = i + 1;
+          while (j < trimmed.length && ' \t\n\r;'.includes(trimmed[j])) j++;
+          if (j < trimmed.length) last = j;
+        }
+      }
+      const stmt = trimmed.substring(last).trim();
+      if (!stmt || stmt.startsWith('//') || stmt.startsWith('/*') || NON_RETURNABLE.test(stmt)) return code;
+      const trailing = code.slice(trimmed.length);
+      return trimmed.substring(0, last) + 'return ' + trimmed.substring(last) + trailing;
+    },
+
     wrapCellCode(cell) {
       let content = cell.content.trim();
 
@@ -6041,8 +6156,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
         return content;
       }
 
-      // Wrap simple expressions
-      return 'return (async () => { ' + content + ' })()';
+      // Wrap simple expressions, auto-returning the last expression
+      return 'return (async () => { ' + this._autoReturnLastExpression(content) + ' })()';
     },
 
     // ========== Reactive Cell System (Observable Runtime) ==========
@@ -6171,8 +6286,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       if (content.includes('celine.cell(')) return content;
       // If starts with return, execute as-is
       if (content.startsWith('return ')) return content;
-      // Wrap simple expressions
-      return 'return (async () => { ' + content + ' })()';
+      // Wrap simple expressions, auto-returning the last expression
+      return 'return (async () => { ' + this._autoReturnLastExpression(content) + ' })()';
     },
 
     // ========== End Reactive Cell System ==========
@@ -6203,15 +6318,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
         // Refresh data files in variables panel
         await this.loadDataFileVariables();
         // If editing, mark as unloaded so next @ref re-fetches the updated content
-        // Check both the base slug and collision-resolved slug (base_ext)
         if (wasEditing) {
-          const baseSlug = filename.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9]/g, '_');
-          const ext = filename.split('.').pop()?.toLowerCase() || '';
-          for (const slug of [baseSlug, baseSlug + '_' + ext]) {
-            if (this.globalVariables[slug]?.sourceType === 'dataFile') {
-              this.globalVariables[slug].loaded = false;
-            }
-          }
+          this._markDataFileUnloaded(filename);
         }
         this.$dispatch('notify', { message: (wasEditing ? 'Updated ' : 'Added ') + filename });
       } catch (e) {
@@ -6409,6 +6517,14 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
     },
 
+    _markDataFileUnloaded(fileName) {
+      for (const variable of Object.values(this.globalVariables)) {
+        if (variable?.sourceType === 'dataFile' && variable.fileName === fileName) {
+          variable.loaded = false;
+        }
+      }
+    },
+
     // Track in-flight data file loads to prevent duplicate concurrent fetches
     _dataFileLoadPromises: {},
 
@@ -6483,10 +6599,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
     // Pre-load all data file variables referenced in a cell's code
     async _preloadDataFileDeps(code) {
       const refs = [];
-      const refRegex = /@([a-zA-Z_][a-zA-Z0-9_]*)/g;
-      let match;
-      while ((match = refRegex.exec(code)) !== null) {
-        const slug = match[1];
+      const { refs: foundRefs } = this._scanAtRefs(code);
+      for (const slug of foundRefs) {
         const entry = this.globalVariables[slug];
         if (entry?.sourceType === 'dataFile' && !entry.loaded) {
           refs.push(slug);
@@ -6795,7 +6909,7 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
     // Register a variable from background execution
     registerVariableFromBackground(cell, value, sourceNotebookId) {
-      if (value === undefined || value === null) return;
+      if (value === undefined) return;
 
       // Get the variable slug (same logic as registerVariable)
       const slug = (cell.name || cell.id).replace(/[^a-zA-Z0-9]/g, '_');
@@ -7014,6 +7128,7 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
           provider: s.provider,
           apiKey: s.apiKey || undefined,
           anthropicModel: s.anthropicModel || undefined,
+          openaiModel: s.openaiModel || undefined,
           groqModel: s.groqModel || undefined,
           customBaseUrl: s.provider === 'custom' ? s.customBaseUrl : undefined,
           model: s.provider === 'custom' ? s.customModel : undefined,

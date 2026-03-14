@@ -3,3 +3,7 @@ export/
 .cache/
 test-*/
 .env
+.env.local
+.context/
+.DS_Store
+*.log

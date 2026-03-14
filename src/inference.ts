@@ -179,7 +179,6 @@ export class AnthropicProvider implements InferenceProvider {
     const response = await fetch(this.baseUrl, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${this.apiKey}`,
         "anthropic-version": "2023-06-01",
         "x-api-key": this.apiKey,
         "Content-Type": "application/json",
@@ -273,6 +272,15 @@ export class OpenAICompatibleProvider implements InferenceProvider {
 export const CustomOpenAIProvider = OpenAICompatibleProvider;
 
 /**
+ * OpenAI provider
+ */
+export class OpenAIProvider extends OpenAICompatibleProvider {
+  constructor(apiKey: string) {
+    super(apiKey, "https://api.openai.com/v1/chat/completions", "gpt-5.4", "openai");
+  }
+}
+
+/**
  * Groq provider (for fast inference with Llama models)
  */
 export class GroqProvider extends OpenAICompatibleProvider {
@@ -290,6 +298,7 @@ export interface ClientProviderSettings {
   model?: string;
   customBaseUrl?: string;
   anthropicModel?: string;
+  openaiModel?: string;
   groqModel?: string;
 }
 
@@ -321,6 +330,16 @@ export function createProvider(clientSettings?: ClientProviderSettings): Inferen
     return p;
   }
 
+  // OpenAI
+  if (provider === "openai") {
+    const key = clientSettings?.apiKey || Deno.env.get("OPENAI_API_KEY");
+    if (!key) throw new Error("OpenAI API key not configured. Set OPENAI_API_KEY or configure in the UI.");
+    const p = new OpenAIProvider(key);
+    const model = clientSettings?.openaiModel || Deno.env.get("OPENAI_MODEL");
+    if (model) p.defaultModel = model;
+    return p;
+  }
+
   // Groq
   if (provider === "groq") {
     const key = clientSettings?.apiKey || Deno.env.get("GROQ_API_KEY");
@@ -331,7 +350,7 @@ export function createProvider(clientSettings?: ClientProviderSettings): Inferen
     return p;
   }
 
-  throw new Error(`Unknown provider "${provider}". Use "anthropic", "groq", or "custom".`);
+  throw new Error(`Unknown provider "${provider}". Use "anthropic", "openai", "groq", or "custom".`);
 }
 
 /**

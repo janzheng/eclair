@@ -96,7 +96,9 @@ const indexHtmlPath = join(eclairRoot, "frontend/index.html");
 // API: Fetch proxy - allows browser to fetch any URL without CORS issues
 // Now with caching and in-flight deduplication
 app.post("/api/fetch", async (c) => {
-  const { url, options, binary, skipCache, forceRefresh } = await c.req.json();
+  let body;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON body" }, 400); }
+  const { url, options, binary, skipCache, forceRefresh } = body;
 
   if (!url) {
     return c.json({ error: "URL required" }, 400);
@@ -124,7 +126,10 @@ app.post("/api/fetch", async (c) => {
     });
   } catch (error) {
     console.error("[Fetch Proxy] Error:", error);
-    return c.json({ error: (error as Error).message }, 500);
+    const status = typeof (error as { status?: number }).status === "number"
+      ? (error as { status: number }).status
+      : 500;
+    return c.json({ error: (error as Error).message }, status);
   }
 });
 
@@ -160,7 +165,9 @@ app.get("/api/queue/stats", (c) => {
 
 // API: Execute server-side code in isolated Deno subprocess (kept for Python/advanced use)
 app.post("/api/execute", async (c) => {
-  const { code, context } = await c.req.json();
+  let body;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON body" }, 400); }
+  const { code, context } = body;
 
   if (!code) {
     return c.json({ error: "Code required" }, 400);
@@ -190,13 +197,26 @@ console.log(JSON.stringify({ success: true, result: __result }));
 
     const process = command.spawn();
 
-    // Set timeout (5 minutes for slow science APIs)
+    // Set timeout (5 minutes for slow science APIs) with guaranteed resolution
+    let timedOut = false;
     const timeoutId = setTimeout(() => {
+      timedOut = true;
       try { process.kill(); } catch {}
     }, 300000);
 
-    const { code: exitCode, stdout, stderr } = await process.output();
+    const result = await Promise.race([
+      process.output(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Process timed out")), 305000)
+      ),
+    ]);
     clearTimeout(timeoutId);
+
+    if (timedOut) {
+      return c.json({ error: "Execution timed out (5 minutes)" }, 408);
+    }
+
+    const { code: exitCode, stdout, stderr } = result;
 
     const output = new TextDecoder().decode(stdout);
     const errors = new TextDecoder().decode(stderr);
@@ -226,7 +246,9 @@ console.log(JSON.stringify({ success: true, result: __result }));
 
 // API: Execute Python code via UV
 app.post("/api/python", async (c) => {
-  const { code, packages, context } = await c.req.json();
+  let body;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON body" }, 400); }
+  const { code, packages, context } = body;
 
   if (!code) {
     return c.json({ error: "Code required" }, 400);
@@ -259,9 +281,17 @@ if 'result' in dir():
 
     // Install packages if specified
     if (packages && packages.length > 0) {
-      console.log("[Python] Installing packages:", packages);
+      // Validate package names to prevent flag injection
+      const validPkgName = /^[a-zA-Z0-9_\-.\[\]>=<!, ]+$/;
+      const sanitized = packages.filter((p: string) =>
+        typeof p === 'string' && validPkgName.test(p) && !p.startsWith('-')
+      );
+      if (sanitized.length === 0) {
+        return c.json({ error: "No valid package names provided" }, 400);
+      }
+      console.log("[Python] Installing packages:", sanitized);
       const uvAdd = new Deno.Command("uv", {
-        args: ["pip", "install", "--quiet", ...packages],
+        args: ["pip", "install", "--quiet", ...sanitized],
         stdout: "piped",
         stderr: "piped",
       });
@@ -282,13 +312,27 @@ if 'result' in dir():
 
     const process = command.spawn();
 
-    // Set timeout (5 minutes)
+    // Set timeout (5 minutes) with guaranteed resolution
+    let timedOut = false;
     const timeoutId = setTimeout(() => {
+      timedOut = true;
       try { process.kill(); } catch {}
     }, 300000);
 
-    const { code: exitCode, stdout, stderr } = await process.output();
+    const pyResult = await Promise.race([
+      process.output(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Process timed out")), 305000)
+      ),
+    ]);
     clearTimeout(timeoutId);
+
+    if (timedOut) {
+      try { await Deno.remove(tempDir, { recursive: true }); } catch {}
+      return c.json({ error: "Python execution timed out (5 minutes)" }, 408);
+    }
+
+    const { code: exitCode, stdout, stderr } = pyResult;
 
     // Cleanup temp files
     try {
@@ -327,7 +371,9 @@ if 'result' in dir():
 
 // API: Chat endpoint for AI cell generation
 app.post("/api/chat", async (c) => {
-  const { message, history, cells, variables, providerSettings, dataFiles, pageContent } = await c.req.json();
+  let body;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON body" }, 400); }
+  const { message, history, cells, variables, providerSettings, dataFiles, pageContent } = body;
 
   if (!message) {
     return c.json({ error: "Message required" }, 400);
@@ -744,7 +790,9 @@ app.get("/api/examples", async (c) => {
 
 // Export cell as image
 app.post("/api/export/cell-image", async (c) => {
-  const { notebook, cellId, format = "png", width = 800 } = await c.req.json();
+  let body;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON body" }, 400); }
+  const { notebook, cellId, format = "png", width = 800 } = body;
 
   if (!notebook || !cellId) {
     return c.json({ error: "Notebook and cellId required" }, 400);
@@ -777,7 +825,9 @@ app.post("/api/export/cell-image", async (c) => {
 
 // Export notebook as PDF
 app.post("/api/export/pdf", async (c) => {
-  const { notebook, options = {} } = await c.req.json();
+  let body;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON body" }, 400); }
+  const { notebook, options = {} } = body;
 
   if (!notebook) {
     return c.json({ error: "Notebook required" }, 400);
@@ -812,7 +862,8 @@ function generateNotebookPageHtml(notebook: { name: string; cells: Array<{ id: s
 
   const cellsHtml = visibleCells.map(cell => {
     if (cell.type === "markdown") {
-      return `<div class="markdown-content">${cell.content}</div>`;
+      const escaped = escapeHtml(cell.content);
+      return `<div class="markdown-content" data-markdown="${escaped.replace(/"/g, "&quot;")}"></div>`;
     }
     if (cell.type === "python") {
       return `<pre class="python-placeholder">${escapeHtml(cell.content)}</pre>`;
@@ -823,7 +874,8 @@ function generateNotebookPageHtml(notebook: { name: string; cells: Array<{ id: s
 
     let html = "";
     if (cell.description && cell.showDescription !== false) {
-      html += `<div class="cell-description markdown-content">${cell.description}</div>\n`;
+      const escapedDesc = escapeHtml(cell.description);
+      html += `<div class="cell-description markdown-content" data-markdown="${escapedDesc.replace(/"/g, "&quot;")}"></div>\n`;
     }
 
     html += `<div id="${cellId}" class="cell-output" data-cell-id="${cell.id}"></div>
@@ -844,6 +896,7 @@ ${escapedContent}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(notebook.name)}</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
   <link rel="stylesheet" href="https://esm.sh/jsr/@celine/celine@4.1.0/cell.css" />
   <script>
     window.celineReady = new Promise(resolve => {
@@ -856,11 +909,21 @@ ${escapedContent}
     import * as Plot from 'https://esm.run/@observablehq/plot@0.6.16';
     import * as Inputs from 'https://esm.run/@observablehq/inputs@0.12.0';
     import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
+    import { marked } from 'https://esm.run/marked@12.0.0';
     window.htl = htl;
     window.Plot = Plot;
     window.Inputs = Inputs;
     window.d3 = d3;
     window.celine = CelineModule.usingNewObservableRuntimeAndModule(document);
+    document.querySelectorAll('[data-markdown]').forEach(el => {
+      const md = el.getAttribute('data-markdown');
+      if (!md) return;
+      let html = marked.parse(md);
+      if (typeof DOMPurify !== 'undefined') {
+        html = DOMPurify.sanitize(html, { ADD_TAGS: ['iframe'], ADD_ATTR: ['target', 'allow', 'allowfullscreen'] });
+      }
+      el.innerHTML = html;
+    });
     window._celineResolve();
   </script>
   <style>
@@ -890,7 +953,9 @@ function escapeHtml(str: string): string {
 
 // Export notebook or page as self-contained HTML (works offline)
 app.post("/api/export/self-contained", async (c) => {
-  const { notebook, pageHtml, pageName, slidesHtml, slidesName, showCode = false } = await c.req.json();
+  let body;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON body" }, 400); }
+  const { notebook, pageHtml, pageName, slidesHtml, slidesName, showCode = false } = body;
 
   if (!notebook && !pageHtml && !slidesHtml) {
     return c.json({ error: "Either notebook, pageHtml, or slidesHtml required" }, 400);
@@ -928,7 +993,9 @@ app.post("/api/export/self-contained", async (c) => {
 
 // ── Lite Runner Export API ──────────────────────────────────────────────
 app.post("/api/export/lite-runner", async (c) => {
-  const { notebook } = await c.req.json();
+  let body;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON body" }, 400); }
+  const { notebook } = body;
 
   if (!notebook) {
     return c.json({ error: "notebook required" }, 400);
@@ -959,7 +1026,9 @@ app.post("/api/export/lite-runner", async (c) => {
 
 // ── Full Bundle Export API (CodeMirror bundled for offline) ──────────────
 app.post("/api/export/full-bundle", async (c) => {
-  const { notebook } = await c.req.json();
+  let body;
+  try { body = await c.req.json(); } catch { return c.json({ error: "Invalid JSON body" }, 400); }
+  const { notebook } = body;
 
   if (!notebook) {
     return c.json({ error: "notebook required" }, 400);
@@ -1260,12 +1329,20 @@ app.get("/data/:filename", async (c) => {
     return new Response(content, { headers: { "Content-Type": contentType } });
   } catch (error) {
     console.error("Data file error:", error);
+    if (error instanceof SyntaxError) {
+      return c.json({ error: "Invalid JSON in data file" }, 422);
+    }
     return c.json({ error: "Data file not found" }, 404);
   }
 });
 
-// Main page - serve frontend HTML (read on each request so rebuilds are picked up immediately)
+// Main page - serve frontend HTML (only for non-API paths)
 app.get("/*", async (c) => {
+  // Return 404 for unmatched API routes instead of serving HTML
+  if (c.req.path.startsWith('/api/')) {
+    return c.json({ error: "Not found" }, 404);
+  }
+
   try {
     const indexHtml = await Deno.readTextFile(indexHtmlPath);
     return c.html(indexHtml);
