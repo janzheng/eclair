@@ -12,7 +12,7 @@
     {
       "id": "cell-api-2",
       "type": "code",
-      "content": "// Data Table Demo - User Directory\n// Fetches sample user data and displays as an interactive table\n// Features: Search, Sort (click headers), Pagination, Toggle to JSON view\n\nconst response = await fetch('/data/sample-users.json');\nconst users = await response.json();\n\n// Return the array of objects - automatically renders as a data table!\nreturn users;",
+      "content": "// Data Table Demo - User Directory\n// Fetches sample user data and displays as an interactive table\n// Features: Search, Sort (click headers), Pagination, Toggle to JSON view\n\nconst response = await fetch('/data/sample-users.json');\nconst users = await response.json();\n\n// Tip: You can also use @sample_users instead of fetch!\n// const users = @sample_users;\n\n// Return the array of objects - automatically renders as a data table!\nreturn users;",
       "description": "## Data Table Example\n\nFetch user data and display as an interactive table with search, sort, and pagination.",
       "showDescription": true,
       "order": 1
@@ -20,7 +20,7 @@
     {
       "id": "cell-api-3",
       "type": "code",
-      "content": "// JSON Viewer Demo - App Configuration\n// Fetches a complex nested JSON object and displays it with syntax highlighting\n// Features: Formatted display, Copy button\n\nconst response = await fetch('/data/sample-config.json');\nconst config = await response.json();\n\n// Return a plain object - automatically renders as a JSON viewer!\nreturn config;",
+      "content": "// JSON Viewer Demo - App Configuration\n// Fetches a complex nested JSON object and displays it with syntax highlighting\n// Features: Formatted display, Copy button\n\nconst response = await fetch('/data/sample-config.json');\nconst config = await response.json();\n\n// Tip: You can also use @sample_config instead of fetch!\n// const config = @sample_config;\n\n// Return a plain object - automatically renders as a JSON viewer!\nreturn config;",
       "description": "## JSON Viewer Example\n\nFetch config and display with Monaco editor (collapsible tree view with copy support).",
       "showDescription": true,
       "order": 2

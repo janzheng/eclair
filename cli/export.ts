@@ -179,7 +179,7 @@ async function main() {
           for await (const entry of Deno.readDir(dataDir)) {
             if (!entry.isFile) continue;
             const ext = entry.name.split(".").pop()?.toLowerCase();
-            if (!ext || !["json", "csv", "tsv", "txt"].includes(ext)) continue;
+            if (!ext || !["json", "jsonl", "csv", "tsv", "txt", "md"].includes(ext)) continue;
             try {
               const content = await Deno.readTextFile(join(dataDir, entry.name));
               const key = `/data/${entry.name}`;

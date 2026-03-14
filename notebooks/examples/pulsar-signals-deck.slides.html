@@ -22,10 +22,7 @@
   <script type="module" class="echo" contenteditable>
 await celineReady;
 celine.cell("pulsar_slide_chart", async () => {
-  const response = await fetch('/data/pulsar.csv');
-  const csvText = await response.text();
-  const rows = csvText.trim().split('\n');
-  const pulsarRaw = rows.map(row => row.split(',').map(Number));
+  const pulsarRaw = @pulsar;
   const pulsar = pulsarRaw.flatMap((Y, z) =>
     Y.map((y, x) => [x * 92 / 299, y, z])
   );

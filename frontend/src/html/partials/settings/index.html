@@ -40,7 +40,10 @@
                     data-icon="lucide:chevron-down"
                   ></span>
                 </button>
-                <div x-show="rightSidebarActiveSection === 'settings'" x-collapse class="right-accordion-content">
+                <div x-show="rightSidebarActiveSection === 'settings'"
+                  x-transition:enter="accordion-enter" x-transition:enter-start="accordion-enter-start" x-transition:enter-end="accordion-enter-end"
+                  x-transition:leave="accordion-leave" x-transition:leave-start="accordion-leave-start" x-transition:leave-end="accordion-leave-end"
+                  class="right-accordion-content">
                   <div class="field-group">
                     <!-- Name Setting -->
                     <div class="field">
@@ -141,8 +144,24 @@
                     data-icon="lucide:chevron-down"
                   ></span>
                 </button>
-                <div x-show="rightSidebarActiveSection === 'variables'" x-collapse class="right-accordion-content">
-                  <div class="px-1 py-2 space-y-1">
+                <div x-show="rightSidebarActiveSection === 'variables'"
+                  x-transition:enter="accordion-enter" x-transition:enter-start="accordion-enter-start" x-transition:enter-end="accordion-enter-end"
+                  x-transition:leave="accordion-leave" x-transition:leave-start="accordion-leave-start" x-transition:leave-end="accordion-leave-end"
+                  class="right-accordion-content">
+                  <div class="px-1 py-2 space-y-1 overflow-y-auto" style="min-height:0;">
+                    <!-- Shared scope note -->
+                    <div class="flex items-center gap-1 px-2 pb-1 text-xs text-gray-400">
+                      <span class="iconify" style="width:10px;height:10px;" data-icon="lucide:globe"></span>
+                      <span>Shared across all notebooks</span>
+                      <button
+                        @click="dataUploadEditing = false; showDataUploadModal = true; $nextTick(() => initDataUploadMonaco())"
+                        class="ml-auto flex items-center gap-0.5 text-teal-400 hover:text-teal-600 transition-colors"
+                        title="Add data file"
+                      >
+                        <span class="iconify" style="width:10px;height:10px;" data-icon="lucide:plus"></span>
+                        <span>Add</span>
+                      </button>
+                    </div>
                     <!-- Empty state -->
                     <template x-if="Object.keys(globalVariables).length === 0 && getMissingVariables().length === 0">
                       <div class="text-center py-4 text-gray-400 text-xs">
@@ -155,21 +174,52 @@
                     <!-- Grouped variables by notebook -->
                     <template x-for="(group, groupIndex) in getGroupedVariables()" :key="group.notebookId">
                       <div :class="{ 'mt-3 pt-2 border-t border-gray-200': groupIndex > 0 }">
-                        <!-- Notebook header -->
+                        <!-- Group header -->
                         <div class="flex items-center gap-1.5 px-2 mb-1">
+                          <span x-show="group.isDataFiles" class="iconify text-teal-500" style="width:12px;height:12px;" data-icon="lucide:database"></span>
                           <span class="text-xs font-medium text-gray-500 truncate" x-text="group.notebookName"></span>
                           <span x-show="group.isCurrent" class="text-xs text-gray-400">(current)</span>
                         </div>
-                        <!-- Variables in this notebook -->
+                        <!-- Variables in this group -->
                         <template x-for="variable in group.variables" :key="variable.slug">
                           <div
                             class="group flex items-center gap-2 px-2 py-1.5 text-sm rounded hover:bg-gray-100 transition-colors"
-                            :title="'@' + variable.slug + '\nValue: ' + variable.preview + '\nFrom: ' + variable.cellName"
+                            :class="{ 'opacity-60': variable.sourceType === 'dataFile' && !variable.loaded }"
+                            :title="'@' + variable.slug + '\n' + (variable.sourceType === 'dataFile' ? variable.fileName + '\n' + (variable.loaded ? 'Loaded' : 'Not loaded') : 'Value: ' + variable.preview + '\nFrom: ' + variable.cellName)"
                           >
-                            <span class="text-purple-500 font-mono">@</span>
-                            <!-- Reload button for foreign notebooks (already loaded) -->
+                            <!-- Icon: file icon for data files, @ for regular vars -->
+                            <span x-show="variable.sourceType === 'dataFile'" class="iconify text-teal-500 flex-shrink-0" style="width:14px;height:14px;" data-icon="lucide:file-spreadsheet"></span>
+                            <span x-show="variable.sourceType !== 'dataFile'" class="text-purple-500 font-mono">@</span>
+                            <!-- Load button for unloaded data files -->
                             <button
-                              x-show="!group.isCurrent"
+                              x-show="variable.sourceType === 'dataFile' && !variable.loaded"
+                              class="p-0.5 rounded transition-colors text-teal-400 hover:text-teal-600 hover:bg-teal-50 flex-shrink-0"
+                              @click.stop="ensureDataFileLoaded(variable.slug); $dispatch('notify', { message: 'Loading ' + variable.fileName + '...' })"
+                              title="Load this data file"
+                            >
+                              <span class="iconify" style="width: 12px; height: 12px;" data-icon="lucide:download"></span>
+                            </button>
+                            <!-- Edit button for data files -->
+                            <button
+                              x-show="variable.sourceType === 'dataFile'"
+                              class="p-0.5 rounded transition-colors text-gray-400 hover:text-teal-500 hover:bg-teal-50 flex-shrink-0"
+                              @click.stop="editDataFile(variable.slug)"
+                              title="Edit data file"
+                            >
+                              <span class="iconify" style="width: 12px; height: 12px;" data-icon="lucide:pencil"></span>
+                            </button>
+                            <!-- Reload button for loaded data files -->
+                            <button
+                              x-show="variable.sourceType === 'dataFile' && variable.loaded"
+                              class="p-0.5 rounded transition-colors text-gray-400 hover:text-teal-500 hover:bg-teal-50 flex-shrink-0"
+                              @click.stop="globalVariables[variable.slug].loaded = false; ensureDataFileLoaded(variable.slug); $dispatch('notify', { message: 'Reloading ' + variable.fileName + '...' })"
+                              title="Reload data file from disk"
+                            >
+                              <span class="iconify" style="width: 12px; height: 12px;" data-icon="lucide:refresh-cw"></span>
+                            </button>
+                            <!-- Reload button for foreign notebook variables -->
+                            <button
+                              x-show="variable.sourceType !== 'dataFile' && !group.isCurrent"
                               class="p-0.5 rounded transition-colors text-gray-400 hover:text-green-500 hover:bg-green-50 flex-shrink-0"
                               @click.stop="selectNotebook(variable.sourceNotebook, { forceRunCells: true }); $dispatch('notify', { message: 'Reloading ' + group.notebookName + '...' })"
                               title="Reload source notebook to refresh this variable"
@@ -177,19 +227,25 @@
                               <span class="iconify" style="width: 12px; height: 12px;" data-icon="lucide:refresh-cw"></span>
                             </button>
                             <span class="font-mono text-gray-700 truncate flex-1" x-text="variable.slug"></span>
-                            <!-- Right side: type badge + copy buttons (grouped to avoid gap issues) -->
+                            <!-- Right side: type/size badge + copy buttons -->
                             <div class="flex items-center gap-1 flex-shrink-0">
-                              <span
-                                class="px-1.5 py-0.5 rounded text-[10px] font-medium"
-                                :class="{
-                                  'bg-blue-100 text-blue-700': variable.dataType === 'array',
-                                  'bg-green-100 text-green-700': variable.dataType === 'object',
-                                  'bg-yellow-100 text-yellow-700': variable.dataType === 'string',
-                                  'bg-pink-100 text-pink-700': variable.dataType === 'number',
-                                  'bg-gray-100 text-gray-600': !['array', 'object', 'string', 'number'].includes(variable.dataType)
-                                }"
-                                x-text="variable.dataType === 'array' && Array.isArray(variable.value) ? variable.dataType + ' (' + variable.value.length + ')' : variable.dataType"
-                              ></span>
+                              <!-- Data file: show size or type badge -->
+                              <template x-if="variable.sourceType === 'dataFile' && !variable.loaded">
+                                <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-teal-50 text-teal-600" x-text="variable.preview"></span>
+                              </template>
+                              <template x-if="!(variable.sourceType === 'dataFile' && !variable.loaded)">
+                                <span
+                                  class="px-1.5 py-0.5 rounded text-xs font-medium"
+                                  :class="{
+                                    'bg-blue-100 text-blue-700': variable.dataType === 'array',
+                                    'bg-green-100 text-green-700': variable.dataType === 'object',
+                                    'bg-yellow-100 text-yellow-700': variable.dataType === 'string',
+                                    'bg-pink-100 text-pink-700': variable.dataType === 'number',
+                                    'bg-gray-100 text-gray-600': !['array', 'object', 'string', 'number'].includes(variable.dataType)
+                                  }"
+                                  x-text="variable.dataType === 'array' && Array.isArray(variable.value) ? variable.dataType + ' (' + variable.value.length + ')' : variable.dataType"
+                                ></span>
+                              </template>
                               <!-- Copy @ reference button (hover only) -->
                               <button
                                 class="p-0.5 rounded transition-all hidden group-hover:block"
@@ -199,8 +255,9 @@
                               >
                                 <span class="iconify" style="width: 14px; height: 14px;" :data-icon="copiedVariableSlug === variable.slug ? 'lucide:check' : 'lucide:at-sign'"></span>
                               </button>
-                              <!-- Copy value button (hover only) -->
+                              <!-- Copy value button (hover only, only for loaded) -->
                               <button
+                                x-show="variable.loaded !== false"
                                 class="p-0.5 rounded transition-all hidden group-hover:block"
                                 :class="copiedVariableValue === variable.slug ? 'text-green-500 !block' : 'text-gray-400 hover:text-gray-600'"
                                 @click.stop="navigator.clipboard.writeText(JSON.stringify(variable.value, null, 2)); copiedVariableValue = variable.slug; setTimeout(() => { if (copiedVariableValue === variable.slug) copiedVariableValue = null }, 2000); $dispatch('notify', { message: 'Copied value' })"
@@ -236,11 +293,193 @@
                               <span class="iconify" style="width: 12px; height: 12px;" data-icon="lucide:play"></span>
                             </button>
                             <span class="font-mono text-gray-400 truncate flex-1" x-text="variable.slug"></span>
-                            <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-700 flex-shrink-0">missing</span>
+                            <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-700 flex-shrink-0">missing</span>
                           </div>
                         </template>
                       </div>
                     </template>
+                  </div>
+                </div>
+              </div>
+
+              <!-- AI Assistant Accordion -->
+              <div class="right-accordion-section" :class="{ 'is-open': rightSidebarActiveSection === 'ai-chat' }">
+                <button
+                  @click="rightSidebarActiveSection = rightSidebarActiveSection === 'ai-chat' ? null : 'ai-chat'"
+                  class="right-accordion-header"
+                >
+                  <div class="flex items-center gap-2">
+                    <span class="iconify text-purple-500 text-sm" data-icon="lucide:sparkles"></span>
+                    <span class="text-xs font-medium text-gray-600 uppercase tracking-wide">AI Assistant</span>
+                    <span
+                      x-show="chatMessages.length > 0"
+                      class="text-xs text-gray-400"
+                      x-text="'(' + chatMessages.length + ')'"
+                    ></span>
+                  </div>
+                  <span
+                    class="iconify text-gray-400 transition-transform duration-200"
+                    :class="{ 'rotate-180': rightSidebarActiveSection === 'ai-chat' }"
+                    data-icon="lucide:chevron-down"
+                  ></span>
+                </button>
+                <div x-show="rightSidebarActiveSection === 'ai-chat'"
+                  x-transition:enter="accordion-enter" x-transition:enter-start="accordion-enter-start" x-transition:enter-end="accordion-enter-end"
+                  x-transition:leave="accordion-leave" x-transition:leave-start="accordion-leave-start" x-transition:leave-end="accordion-leave-end"
+                  class="right-accordion-content ai-chat-content">
+                  <div class="flex flex-col flex-1 min-h-0 text-sm">
+                    <!-- Provider Settings (collapsible) -->
+                    <div class="px-1 py-2 border-b">
+                      <button
+                        @click="aiSettingsExpanded = !aiSettingsExpanded"
+                        class="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 w-full"
+                      >
+                        <span class="iconify transition-transform duration-200" :class="{ 'rotate-90': aiSettingsExpanded }" data-icon="lucide:chevron-right" style="width:12px;height:12px;"></span>
+                        <span class="iconify" data-icon="lucide:settings-2" style="width:12px;height:12px;"></span>
+                        Provider Settings
+                      </button>
+                      <div x-show="aiSettingsExpanded" x-collapse class="mt-2 space-y-4">
+                        <!-- Provider selector -->
+                        <div>
+                          <label class="text-sm font-medium text-gray-500 block mb-0.5">Provider</label>
+                          <select
+                            x-model="aiSettings.provider"
+                            @change="saveAiSettings()"
+                            class="w-full px-2 py-1 text-sm border rounded bg-white"
+                          >
+                            <option value="server">Server default (from .env)</option>
+                            <option value="anthropic">Anthropic (Claude)</option>
+                            <option value="groq">Groq (Llama)</option>
+                            <option value="custom">Custom (OpenAI-compatible)</option>
+                          </select>
+                        </div>
+
+                        <!-- API Key (hidden for server default) -->
+                        <div x-show="aiSettings.provider !== 'server'">
+                          <label class="text-sm font-medium text-gray-500 block mb-0.5">API Key</label>
+                          <input
+                            type="password"
+                            x-model="aiSettings.apiKey"
+                            @change="saveAiSettings()"
+                            placeholder="Leave blank to use server env"
+                            class="w-full px-2 py-1 text-sm border rounded font-mono"
+                          >
+                          <p class="text-xs text-gray-400 mt-0.5">Overrides server-side key. Stored in browser only.</p>
+                        </div>
+
+                        <!-- Anthropic model -->
+                        <div x-show="aiSettings.provider === 'anthropic'">
+                          <label class="text-sm font-medium text-gray-500 block mb-0.5">Model</label>
+                          <input
+                            type="text"
+                            x-model="aiSettings.anthropicModel"
+                            @change="saveAiSettings()"
+                            placeholder="claude-sonnet-4-20250514"
+                            class="w-full px-2 py-1 text-sm border rounded font-mono"
+                          >
+                        </div>
+
+                        <!-- Groq model -->
+                        <div x-show="aiSettings.provider === 'groq'">
+                          <label class="text-sm font-medium text-gray-500 block mb-0.5">Model</label>
+                          <input
+                            type="text"
+                            x-model="aiSettings.groqModel"
+                            @change="saveAiSettings()"
+                            placeholder="llama3-70b-8192"
+                            class="w-full px-2 py-1 text-sm border rounded font-mono"
+                          >
+                        </div>
+
+                        <!-- Custom provider fields -->
+                        <template x-if="aiSettings.provider === 'custom'">
+                          <div class="space-y-2">
+                            <div>
+                              <label class="text-sm font-medium text-gray-500 block mb-0.5">Base URL</label>
+                              <input
+                                type="text"
+                                x-model="aiSettings.customBaseUrl"
+                                @change="saveAiSettings()"
+                                placeholder="https://openrouter.ai/api/v1"
+                                class="w-full px-2 py-1 text-sm border rounded font-mono"
+                              >
+                            </div>
+                            <div>
+                              <label class="text-sm font-medium text-gray-500 block mb-0.5">Model</label>
+                              <input
+                                type="text"
+                                x-model="aiSettings.customModel"
+                                @change="saveAiSettings()"
+                                placeholder="gpt-4o"
+                                class="w-full px-2 py-1 text-sm border rounded font-mono"
+                              >
+                            </div>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
+
+                    <!-- Messages -->
+                    <div class="flex-1 overflow-y-auto px-1 py-2 space-y-2" x-ref="chatMessages" style="min-height: 0;">
+                      <template x-if="chatMessages.length === 0">
+                        <div class="flex flex-col items-center justify-center text-gray-400 text-sm" style="min-height: 100%; padding: 2rem 0;">
+                          <span class="iconify text-lg mb-2 text-purple-300" data-icon="lucide:sparkles"></span>
+                          <p class="font-medium text-gray-500">Ask AI anything</p>
+                          <p class="mt-0.5 text-gray-400">It can see your cells and variables</p>
+                        </div>
+                      </template>
+                      <template x-for="msg in chatMessages" :key="msg.id">
+                        <div class="text-sm" :class="msg.role === 'user' ? 'text-right' : ''">
+                          <div
+                            class="inline-block px-2 py-1.5 rounded-lg max-w-[90%]"
+                            :class="msg.role === 'user' ? 'bg-blue-500 text-white' : 'bg-gray-100 text-gray-700'"
+                          >
+                            <div class="chat-markdown" x-html="msg.role === 'user' ? escapeHtml(msg.content) : renderMarkdown(msg.content)"></div>
+                            <template x-if="msg.template">
+                              <button
+                                @click="if (!msg.inserted) { insertAICell(msg.template); msg.inserted = true; }"
+                                class="mt-1.5 flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors"
+                                :class="msg.inserted ? 'border-green-300 text-green-600 bg-green-50' : 'border-blue-300 text-blue-600 bg-blue-50 hover:bg-blue-100'"
+                              >
+                                <span class="iconify" :data-icon="msg.inserted ? 'lucide:check' : 'lucide:plus-circle'" style="width:12px;height:12px;"></span>
+                                <span x-text="msg.inserted ? 'Inserted' : 'Insert as Cell'"></span>
+                              </button>
+                            </template>
+                          </div>
+                        </div>
+                      </template>
+                      <template x-if="isGenerating">
+                        <div class="flex items-center gap-2 text-gray-400 text-sm px-1">
+                          <span class="iconify animate-spin" data-icon="lucide:loader-2"></span>
+                          Generating...
+                        </div>
+                      </template>
+                    </div>
+                    <!-- Input -->
+                    <div class="border-t pt-2 px-1 pb-1">
+                      <div class="flex gap-1">
+                        <input
+                          type="text"
+                          x-model="chatInput"
+                          @keydown.enter="sendChat()"
+                          placeholder="Type something..."
+                          class="flex-1 px-2 py-1.5 text-sm border rounded"
+                          :disabled="isGenerating"
+                        >
+                        <button
+                          @click="sendChat()"
+                          :disabled="isGenerating || !chatInput.trim()"
+                          class="px-2 py-1.5 text-sm bg-purple-500 text-white rounded hover:bg-purple-600 disabled:opacity-50"
+                        >
+                          <span class="iconify" data-icon="lucide:send" style="width:12px;height:12px;"></span>
+                        </button>
+                      </div>
+                      <button
+                        x-show="chatMessages.length > 0"
+                        @click="chatMessages = []"
+                        class="mt-1 text-xs text-gray-400 hover:text-gray-600 transition-colors"
+                      >Clear chat</button>
+                    </div>
                   </div>
                 </div>
               </div>
