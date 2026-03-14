@@ -1,2 +1,5 @@
 frontend/index.html
 export/
+.cache/
+test-*/
+.env

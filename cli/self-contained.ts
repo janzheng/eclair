@@ -19,6 +19,10 @@ const UMD_DEPS: Record<string, { url: string; global: string }> = {
     url: "https://cdn.jsdelivr.net/npm/marked@12.0.0/marked.min.js",
     global: "marked",
   },
+  dompurify: {
+    url: "https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js",
+    global: "DOMPurify",
+  },
   tailwindcss: {
     url: "https://cdn.tailwindcss.com",
     global: "tailwind",

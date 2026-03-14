@@ -88,13 +88,11 @@
   <script type="module" class="echo" contenteditable>
 await celineReady;
 celine.cell("pulsar_chart", async () => {
-  // Load pulsar data - each row is one rotation period
-  const response = await fetch('/data/pulsar.csv');
-  const csvText = await response.text();
-
-  // Parse CSV - each row contains signal intensity values over time
-  const rows = csvText.trim().split('\n');
-  const pulsarRaw = rows.map(row => row.split(',').map(Number));
+  // Load pulsar data — a 2D array where each row is one rotation period of signal values
+  // (In a notebook, you could use @pulsar instead of fetch)
+  const pulsarRaw = await fetch('/data/pulsar.csv').then(r => r.text()).then(text =>
+    text.trim().split('\n').map(row => row.split(',').map(Number))
+  );
 
   // Transform to [x, y, z] format for faceted line plot
   // x = time position (scaled to ms), y = signal amplitude, z = rotation number

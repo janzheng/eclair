@@ -179,6 +179,8 @@ let _pageMonacoEditor = null;
 let _documentMonacoEditor = null;
 // Separate storage for the slides editor Monaco instance
 let _slidesMonacoEditor = null;
+// Separate storage for the data upload modal Monaco instance
+let _dataUploadMonaco = null;
 
 function notebookApp() {
   return {
@@ -283,6 +285,15 @@ function notebookApp() {
     importJsonContent: '',
     importError: null,
 
+    // Data file upload modal state
+    showDataUploadModal: false,
+    dataUploadFilename: '',
+    dataUploadContent: '',
+    dataUploadFormat: 'json',
+    dataUploadError: null,
+    dataUploadDragging: false,
+    dataUploadEditing: false, // true when editing an existing file
+
     // Drag state for sidebar
     draggingItemId: null,
     draggingFolderId: null,
@@ -293,10 +304,19 @@ function notebookApp() {
     dropIndicator: null,
 
     // Chat state
-    chatOpen: false,
     chatInput: '',
     chatMessages: [],
     isGenerating: false,
+
+    aiSettingsExpanded: false,
+
+    // AI provider settings (persisted to localStorage)
+    // provider: 'server' means use server env vars (INFERENCE_PROVIDER)
+    aiSettings: (() => {
+      const defaults = { provider: 'server', apiKey: '', anthropicModel: '', groqModel: '', customBaseUrl: '', customModel: '' };
+      try { return JSON.parse(localStorage.getItem('eclair-ai-settings')) || defaults; }
+      catch (_) { return defaults; }
+    })(),
 
     // Global visibility state
     globalShowCode: true,
@@ -379,6 +399,9 @@ function notebookApp() {
       await this.loadExamplesFromApi();
 
       await this.loadFromStorage();
+
+      // Register data files from data/ directory as variables
+      await this.loadDataFileVariables();
 
       // Load global preferences (view mode, visibility toggles, etc.)
       this.loadPreferences();
@@ -716,10 +739,15 @@ function notebookApp() {
           this.saveToStorage();
         }
 
-        // Load clipboard from separate storage
-        const clipboardStored = localStorage.getItem('eclair-notebook-clipboard');
-        if (clipboardStored) {
-          this.clipboardCell = JSON.parse(clipboardStored);
+        // Load clipboard from separate storage (isolated try-catch to avoid wiping notebooks)
+        try {
+          const clipboardStored = localStorage.getItem('eclair-notebook-clipboard');
+          if (clipboardStored) {
+            this.clipboardCell = JSON.parse(clipboardStored);
+          }
+        } catch (_) {
+          console.warn('Failed to parse clipboard, clearing');
+          localStorage.removeItem('eclair-notebook-clipboard');
         }
       } catch (e) {
         console.warn('Failed to load:', e);
@@ -1591,7 +1619,7 @@ Use these task markers:
 
       // Wrap page content in full HTML template with scripts
       return PAGE_TEMPLATE
-        .replace(/${notebookName}/g, this.escapeHtml(name))
+        .replace(/\$\{notebookName\}/g, this.escapeHtml(name))
         .replace('${cellsAsHtml}', this.pageContent);
     },
 
@@ -1672,7 +1700,7 @@ Use these task markers:
       });
     },
 
-    renderPagePreview(container) {
+    async renderPagePreview(container) {
       if (!container || !this.pageContent) {
         if (container) container.innerHTML = '';
         return;
@@ -1734,19 +1762,34 @@ Use these task markers:
       // Insert content
       container.innerHTML = bodyContent;
 
+      // Expose notebook context as a global so page scripts can use @variable references
+      window.notebook = this.getNotebookContext();
+
       // Scripts inserted via innerHTML don't execute, so we need to replace them
       const scripts = container.querySelectorAll('script');
-      scripts.forEach(oldScript => {
+
+      // Pre-load all data file dependencies in parallel before executing any scripts
+      const allSlugs = new Set();
+      for (const s of scripts) {
+        const refs = s.textContent.match(/@([a-zA-Z_][a-zA-Z0-9_]*)/g);
+        if (refs) refs.forEach(r => allSlugs.add(r.slice(1)));
+      }
+      const toLoad = [...allSlugs].filter(slug => this.globalVariables[slug]?.sourceType === 'dataFile' && !this.globalVariables[slug]?.loaded);
+      if (toLoad.length) {
+        await Promise.all(toLoad.map(slug => this.ensureDataFileLoaded(slug)));
+        window.notebook = this.getNotebookContext();
+      }
+
+      for (const oldScript of scripts) {
         const newScript = document.createElement('script');
-        // Copy attributes
         Array.from(oldScript.attributes).forEach(attr => {
           newScript.setAttribute(attr.name, attr.value);
         });
-        // Copy content
-        newScript.textContent = oldScript.textContent;
+        // Transform @variable references to notebook.variable (safe: skips strings/comments)
+        newScript.textContent = this._replaceAtRefs(oldScript.textContent, name => 'notebook.' + name);
         // Replace old with new (this triggers execution)
         oldScript.parentNode.replaceChild(newScript, oldScript);
-      });
+      }
 
       // Render {@variable} placeholders with actual content
       this.renderVariablePlaceholders(container);
@@ -1811,7 +1854,7 @@ Use these task markers:
     // =========== Slides Rendering ===========
 
     // Render the current slide into the container
-    renderSlidePreview(container) {
+    async renderSlidePreview(container) {
       if (!container || !this.slidesContent) {
         if (container) container.innerHTML = '';
         return;
@@ -1859,17 +1902,34 @@ Use these task markers:
       // Hide script source code in slides (they show as visible blocks due to echo/contenteditable)
       container.querySelectorAll('script').forEach(s => { s.style.display = 'none'; });
 
+      // Expose notebook context for @variable references in slide scripts
+      window.notebook = this.getNotebookContext();
+
       // Execute any scripts in the slide (same pattern as renderPagePreview)
       const scripts = Array.from(container.querySelectorAll('script'));
-      scripts.forEach(oldScript => {
+
+      // Pre-load all data file dependencies in parallel before executing any scripts
+      const allSlugs = new Set();
+      for (const s of scripts) {
+        const refs = s.textContent.match(/@([a-zA-Z_][a-zA-Z0-9_]*)/g);
+        if (refs) refs.forEach(r => allSlugs.add(r.slice(1)));
+      }
+      const toLoad = [...allSlugs].filter(slug => this.globalVariables[slug]?.sourceType === 'dataFile' && !this.globalVariables[slug]?.loaded);
+      if (toLoad.length) {
+        await Promise.all(toLoad.map(slug => this.ensureDataFileLoaded(slug)));
+        window.notebook = this.getNotebookContext();
+      }
+
+      for (const oldScript of scripts) {
         const newScript = document.createElement('script');
         Array.from(oldScript.attributes).forEach(attr => {
-          if (attr.name === 'contenteditable' || attr.name === 'class') return; // strip echo/editable attrs
+          if (attr.name === 'contenteditable' || attr.name === 'class') return;
           newScript.setAttribute(attr.name, attr.value);
         });
-        newScript.textContent = oldScript.textContent;
+        // Transform @variable references to notebook.variable (safe: skips strings/comments)
+        newScript.textContent = this._replaceAtRefs(oldScript.textContent, name => 'notebook.' + name);
         oldScript.parentNode.replaceChild(newScript, oldScript);
-      });
+      }
 
       // Render {@variable} placeholders
       this.renderVariablePlaceholders(container);
@@ -1907,7 +1967,7 @@ Use these task markers:
 
       // Wrap page content in full HTML template
       const fullHtml = PAGE_TEMPLATE
-        .replace(/${notebookName}/g, this.escapeHtml(name))
+        .replace(/\$\{notebookName\}/g, this.escapeHtml(name))
         .replace('${cellsAsHtml}', this.pageContent);
 
       const blob = new Blob([fullHtml], { type: 'text/html' });
@@ -2215,25 +2275,31 @@ Use these task markers:
       if (!this.activeNotebookId) return;
 
       const itemType = this.getItemType(this.activeNotebookId);
+      const id = this.activeNotebookId;
+      const now = new Date().toISOString();
       if (itemType === 'page') {
-        if (this.pages[this.activeNotebookId]) {
-          this.pages[this.activeNotebookId].html = this.pageContent;
-          this.pages[this.activeNotebookId].metadata.updatedAt = new Date().toISOString();
+        if (this.pages[id]) {
+          this.pages[id].html = this.pageContent;
+          if (!this.pages[id].metadata) this.pages[id].metadata = {};
+          this.pages[id].metadata.updatedAt = now;
         }
       } else if (itemType === 'document') {
-        if (this.documents[this.activeNotebookId]) {
-          this.documents[this.activeNotebookId].content = this.documentContent;
-          this.documents[this.activeNotebookId].metadata.updatedAt = new Date().toISOString();
+        if (this.documents[id]) {
+          this.documents[id].content = this.documentContent;
+          if (!this.documents[id].metadata) this.documents[id].metadata = {};
+          this.documents[id].metadata.updatedAt = now;
         }
       } else if (itemType === 'slides') {
-        if (this.slides[this.activeNotebookId]) {
-          this.slides[this.activeNotebookId].html = this.slidesContent;
-          this.slides[this.activeNotebookId].metadata.updatedAt = new Date().toISOString();
+        if (this.slides[id]) {
+          this.slides[id].html = this.slidesContent;
+          if (!this.slides[id].metadata) this.slides[id].metadata = {};
+          this.slides[id].metadata.updatedAt = now;
         }
       } else {
-        if (this.notebooks[this.activeNotebookId]) {
-          this.notebooks[this.activeNotebookId].cells = JSON.parse(JSON.stringify(this.cells));
-          this.notebooks[this.activeNotebookId].metadata.updatedAt = new Date().toISOString();
+        if (this.notebooks[id]) {
+          this.notebooks[id].cells = JSON.parse(JSON.stringify(this.cells));
+          if (!this.notebooks[id].metadata) this.notebooks[id].metadata = {};
+          this.notebooks[id].metadata.updatedAt = now;
         }
       }
     },
@@ -5631,6 +5697,9 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
     },
 
     async _runBrowserCellReactive(cell, outputEl) {
+      // Pre-load any data file variables referenced in the cell
+      await this._preloadDataFileDeps(cell.content);
+
       const cellName = (cell.name || cell.id).replace(/[^a-zA-Z0-9]/g, '_');
       const { inputs, cleanedCode } = this._parseCellDependencies(cell.content);
 
@@ -5692,6 +5761,9 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
     },
 
     async _runBrowserCellLegacy(cell, outputEl) {
+      // Pre-load any data file variables referenced in the cell
+      await this._preloadDataFileDeps(cell.content);
+
       // Create a script element to execute the code
       const wrappedCode = this.wrapCellCode(cell);
 
@@ -5702,14 +5774,14 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
       let fn;
       try {
-        fn = new AsyncFunction('Plot', 'htl', 'Inputs', 'celine', 'notebook', wrappedCode);
+        fn = new AsyncFunction('Plot', 'htl', 'Inputs', 'd3', 'celine', 'notebook', wrappedCode);
       } catch (syntaxError) {
         console.error('[Cell ' + cell.id + '] Syntax error in code:');
         console.error('Full code:', wrappedCode);
         throw syntaxError;
       }
 
-      const result = await fn(window.Plot, window.htl, window.Inputs, window.celine, this.getNotebookContext());
+      const result = await fn(window.Plot, window.htl, window.Inputs, window.d3, window.celine, this.getNotebookContext());
 
       console.log('[Cell ' + cell.id + '] Result type:', result ? (result.constructor?.name || typeof result) : 'undefined');
 
@@ -5813,18 +5885,151 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       return context;
     },
 
-    escapeHtml(text) {
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
+    _scanAtRefs(content, replacer = name => '@' + name) {
+      const refs = [];
+      let transformed = '';
+      let i = 0;
+      const stack = [{ type: 'code' }];
+
+      const isIdentStart = ch => /[a-zA-Z_]/.test(ch || '');
+      const isIdentPart = ch => /[a-zA-Z0-9_]/.test(ch || '');
+
+      while (i < content.length) {
+        const state = stack[stack.length - 1];
+        const ch = content[i];
+        const next = content[i + 1];
+
+        if (state.type === 'code' || state.type === 'templateExpr') {
+          if (state.type === 'templateExpr' && ch === '}') {
+            state.braceDepth -= 1;
+            transformed += ch;
+            i += 1;
+            if (state.braceDepth === 0) stack.pop();
+            continue;
+          }
+
+          if (ch === '/' && next === '/') {
+            transformed += '//';
+            i += 2;
+            stack.push({ type: 'lineComment' });
+            continue;
+          }
+
+          if (ch === '/' && next === '*') {
+            transformed += '/*';
+            i += 2;
+            stack.push({ type: 'blockComment' });
+            continue;
+          }
+
+          if (ch === "'") {
+            transformed += ch;
+            i += 1;
+            stack.push({ type: 'singleQuote' });
+            continue;
+          }
+
+          if (ch === '"') {
+            transformed += ch;
+            i += 1;
+            stack.push({ type: 'doubleQuote' });
+            continue;
+          }
+
+          if (ch === '`') {
+            transformed += ch;
+            i += 1;
+            stack.push({ type: 'template' });
+            continue;
+          }
+
+          if (state.type === 'templateExpr' && ch === '{') {
+            state.braceDepth += 1;
+            transformed += ch;
+            i += 1;
+            continue;
+          }
+
+          if (ch === '@' && isIdentStart(next)) {
+            let j = i + 2;
+            while (isIdentPart(content[j])) j += 1;
+            const name = content.slice(i + 1, j);
+            refs.push(name);
+            transformed += replacer(name);
+            i = j;
+            continue;
+          }
+
+          transformed += ch;
+          i += 1;
+          continue;
+        }
+
+        if (state.type === 'singleQuote' || state.type === 'doubleQuote') {
+          transformed += ch;
+          i += 1;
+          if (ch === '\\' && i < content.length) {
+            transformed += content[i];
+            i += 1;
+          } else if (
+            (state.type === 'singleQuote' && ch === "'") ||
+            (state.type === 'doubleQuote' && ch === '"')
+          ) {
+            stack.pop();
+          }
+          continue;
+        }
+
+        if (state.type === 'template') {
+          if (ch === '$' && next === '{') {
+            transformed += '${';
+            i += 2;
+            stack.push({ type: 'templateExpr', braceDepth: 1 });
+            continue;
+          }
+
+          transformed += ch;
+          i += 1;
+          if (ch === '\\' && i < content.length) {
+            transformed += content[i];
+            i += 1;
+          } else if (ch === '`') {
+            stack.pop();
+          }
+          continue;
+        }
+
+        if (state.type === 'lineComment') {
+          transformed += ch;
+          i += 1;
+          if (ch === '\n') stack.pop();
+          continue;
+        }
+
+        if (state.type === 'blockComment') {
+          transformed += ch;
+          i += 1;
+          if (ch === '*' && content[i] === '/') {
+            transformed += '/';
+            i += 1;
+            stack.pop();
+          }
+        }
+      }
+
+      return { transformed, refs };
+    },
+
+    // Replace @variable refs in executable code while leaving strings/comments intact.
+    _replaceAtRefs(content, replacer) {
+      return this._scanAtRefs(content, replacer).transformed;
     },
 
     wrapCellCode(cell) {
       let content = cell.content.trim();
 
-      // Transform @variable references to notebook.variable
-      // Matches @word but not @@, @" (for future bracket notation), or @ at end
-      content = content.replace(/@([a-zA-Z_][a-zA-Z0-9_]*)/g, 'notebook.$1');
+      // Transform @variable references to notebook.variable (safe: skips strings/comments)
+      content = this._replaceAtRefs(content, name => 'notebook.' + name);
 
       // If already uses celine.cell pattern, extract and run
       if (content.includes('celine.cell(')) {
@@ -5898,22 +6103,21 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
     },
 
     _parseCellDependencies(content) {
-      // Strip comments and string literals before scanning for @refs
-      const stripped = content
-        .replace(/\/\/.*$/gm, '')           // single-line comments
-        .replace(/\/\*[\s\S]*?\*\//g, '')   // multi-line comments
-        .replace(/"(?:[^"\\]|\\.)*"/g, '')  // double-quoted strings
-        .replace(/'(?:[^'\\]|\\.)*'/g, '')  // single-quoted strings
-        .replace(/`(?:[^`\\]|\\.)*`/g, ''); // template literals (simple)
-
       const refs = new Set();
-      const regex = /@([a-zA-Z_][a-zA-Z0-9_]*)/g;
-      let match;
-      while ((match = regex.exec(stripped)) !== null) {
-        refs.add(match[1]);
+      const dataFileRefs = new Set();
+      const { refs: foundRefs } = this._scanAtRefs(content);
+      for (const slug of foundRefs) {
+        // Data file variables are resolved via notebook context, not Observable Runtime
+        if (this.globalVariables[slug]?.sourceType === 'dataFile') {
+          dataFileRefs.add(slug);
+        } else {
+          refs.add(slug);
+        }
       }
-      // Replace @var with just var in the actual code (Runtime passes them as function args)
-      const cleanedCode = content.replace(/@([a-zA-Z_][a-zA-Z0-9_]*)/g, '$1');
+      // Replace @var safely (skips strings/comments): data file refs → notebook.var, cell refs → bare var
+      const cleanedCode = this._replaceAtRefs(content, name => {
+        return dataFileRefs.has(name) ? 'notebook.' + name : name;
+      });
       return { inputs: [...refs], cleanedCode };
     },
 
@@ -5973,7 +6177,328 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
     // ========== End Reactive Cell System ==========
 
-    // Variable system helpers
+    // ========== Data File Upload ==========
+
+    async uploadDataFile() {
+      this.dataUploadError = null;
+      // Get content from Monaco if available, otherwise from Alpine state
+      const content = _dataUploadMonaco ? _dataUploadMonaco.getValue() : this.dataUploadContent;
+      let filename = this.dataUploadFilename.trim();
+      if (!filename) { this.dataUploadError = 'Filename is required'; return; }
+      if (!content.trim()) { this.dataUploadError = 'Content is required'; return; }
+      // Append extension if missing
+      const hasExt = /\.[a-zA-Z0-9]+$/.test(filename);
+      if (!hasExt) filename = filename + '.' + this.dataUploadFormat;
+      try {
+        const resp = await fetch('/api/data-files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename, content })
+        });
+        const data = await resp.json();
+        if (!resp.ok) { this.dataUploadError = data.error || 'Upload failed'; return; }
+        const wasEditing = this.dataUploadEditing;
+        // Reset and close
+        this.closeDataUploadModal();
+        // Refresh data files in variables panel
+        await this.loadDataFileVariables();
+        // If editing, mark as unloaded so next @ref re-fetches the updated content
+        // Check both the base slug and collision-resolved slug (base_ext)
+        if (wasEditing) {
+          const baseSlug = filename.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9]/g, '_');
+          const ext = filename.split('.').pop()?.toLowerCase() || '';
+          for (const slug of [baseSlug, baseSlug + '_' + ext]) {
+            if (this.globalVariables[slug]?.sourceType === 'dataFile') {
+              this.globalVariables[slug].loaded = false;
+            }
+          }
+        }
+        this.$dispatch('notify', { message: (wasEditing ? 'Updated ' : 'Added ') + filename });
+      } catch (e) {
+        this.dataUploadError = 'Upload failed: ' + e.message;
+      }
+    },
+
+    closeDataUploadModal() {
+      this.showDataUploadModal = false;
+      this.dataUploadFilename = '';
+      this.dataUploadContent = '';
+      this.dataUploadFormat = 'json';
+      this.dataUploadEditing = false;
+      this.dataUploadError = null;
+      this.disposeDataUploadMonaco();
+    },
+
+    async editDataFile(slug) {
+      const entry = this.globalVariables[slug];
+      if (!entry || entry.sourceType !== 'dataFile') return;
+      const fileName = entry.fileName;
+      const ext = fileName.split('.').pop()?.toLowerCase() || '';
+      this.dataUploadFormat = ['json', 'jsonl', 'csv', 'tsv', 'md', 'txt'].includes(ext) ? ext : 'txt';
+      this.dataUploadFilename = fileName;
+      this.dataUploadEditing = true;
+      this.dataUploadError = null;
+      // Fetch raw file content
+      try {
+        const resp = await fetch('/data/' + fileName);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        let text;
+        if (ext === 'json') {
+          const json = await resp.json();
+          text = JSON.stringify(json, null, 2);
+        } else {
+          text = await resp.text();
+        }
+        this.dataUploadContent = text;
+      } catch (e) {
+        this.dataUploadContent = '';
+        this.dataUploadError = 'Failed to load file: ' + e.message;
+      }
+      this.showDataUploadModal = true;
+      // Init Monaco after DOM renders
+      this.$nextTick(() => this.initDataUploadMonaco());
+    },
+
+    initDataUploadMonaco() {
+      const container = document.getElementById('data-upload-monaco');
+      if (!container || _dataUploadMonaco) return;
+      if (!window.ensureMonacoLoaded) {
+        setTimeout(() => this.initDataUploadMonaco(), 100);
+        return;
+      }
+      const langMap = { json: 'json', jsonl: 'json', csv: 'plaintext', tsv: 'plaintext', md: 'markdown', txt: 'plaintext' };
+      const language = langMap[this.dataUploadFormat] || 'plaintext';
+      window.ensureMonacoLoaded(() => {
+        const containerCheck = document.getElementById('data-upload-monaco');
+        if (!containerCheck || _dataUploadMonaco) return;
+        if (typeof monaco === 'undefined' || !monaco.editor) {
+          setTimeout(() => this.initDataUploadMonaco(), 100);
+          return;
+        }
+        try {
+          const editor = monaco.editor.create(containerCheck, {
+            value: this.dataUploadContent || '',
+            language: language,
+            theme: 'cell-light',
+            minimap: { enabled: false },
+            lineNumbers: 'on',
+            scrollBeyondLastLine: false,
+            automaticLayout: true,
+            fontSize: 12,
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+            lineHeight: 18,
+            padding: { top: 8, bottom: 8 },
+            wordWrap: 'on',
+            tabSize: 2,
+            scrollbar: { vertical: 'auto', horizontal: 'auto', verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
+            overviewRulerLanes: 0,
+            hideCursorInOverviewRuler: true,
+            overviewRulerBorder: false
+          });
+          _dataUploadMonaco = editor;
+          // Sync content back to Alpine state on change (for drag-and-drop compat)
+          editor.onDidChangeModelContent(() => {
+            this.dataUploadContent = editor.getValue();
+          });
+        } catch (err) {
+          console.error('[initDataUploadMonaco] Error:', err);
+        }
+      });
+    },
+
+    disposeDataUploadMonaco() {
+      if (_dataUploadMonaco) {
+        _dataUploadMonaco.dispose();
+        _dataUploadMonaco = null;
+      }
+    },
+
+    handleDataFileDrop(event) {
+      event.preventDefault();
+      this.dataUploadDragging = false;
+      const file = event.dataTransfer?.files?.[0];
+      if (!file) return;
+      this.dataUploadFilename = file.name;
+      // Auto-detect format from extension
+      const ext = file.name.split('.').pop()?.toLowerCase() || '';
+      this.dataUploadFormat = ['json', 'jsonl', 'csv', 'tsv', 'md', 'txt'].includes(ext) ? ext : 'txt';
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        this.dataUploadContent = e.target.result;
+        // Update Monaco if it exists
+        if (_dataUploadMonaco) _dataUploadMonaco.setValue(e.target.result);
+      };
+      reader.readAsText(file);
+    },
+
+    // ========== Data File Variables ==========
+
+    async loadDataFileVariables() {
+      try {
+        const resp = await fetch('/api/data-files');
+        if (!resp.ok) return;
+        const { files } = await resp.json();
+        const listedFiles = Array.isArray(files) ? [...files] : [];
+        const nextDataFileVariables = {};
+        const existingDataFilesByName = new Map(
+          Object.values(this.globalVariables)
+            .filter(variable => variable?.sourceType === 'dataFile' && variable.fileName)
+            .map(variable => [variable.fileName, variable])
+        );
+        const usedSlugs = new Set(
+          Object.entries(this.globalVariables)
+            .filter(([, variable]) => variable?.sourceType !== 'dataFile')
+            .map(([slug]) => slug)
+        );
+
+        listedFiles.sort((a, b) => {
+          const aName = typeof a === 'string' ? a : a.name;
+          const bName = typeof b === 'string' ? b : b.name;
+          return aName.localeCompare(bName);
+        });
+
+        for (const file of listedFiles) {
+          const name = typeof file === 'string' ? file : file.name;
+          const size = typeof file === 'string' ? 0 : (file.size || 0);
+          const ext = name.split('.').pop()?.toLowerCase() || '';
+          const existing = existingDataFilesByName.get(name);
+
+          const baseSlug = name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9]/g, '_');
+          let slug = baseSlug;
+          if (usedSlugs.has(slug)) {
+            slug = baseSlug + '_' + ext;
+          }
+          while (usedSlugs.has(slug)) {
+            slug = slug + '_file';
+          }
+          usedSlugs.add(slug);
+
+          nextDataFileVariables[slug] = {
+            value: existing?.value ?? null,
+            dataType: existing?.loaded ? existing.dataType : 'unknown',
+            preview: existing?.loaded ? existing.preview : this._formatFileSize(size),
+            sourceNotebook: '__data_files__',
+            sourceCellId: null,
+            cellName: name,
+            sourceType: 'dataFile',
+            fileName: name,
+            fileSize: size,
+            loaded: existing?.loaded ?? false
+          };
+        }
+
+        const nextGlobalVariables = {};
+        for (const [slug, variable] of Object.entries(this.globalVariables)) {
+          if (variable?.sourceType !== 'dataFile') {
+            nextGlobalVariables[slug] = variable;
+          }
+        }
+        Object.assign(nextGlobalVariables, nextDataFileVariables);
+        this.globalVariables = nextGlobalVariables;
+
+        console.log('[Data] Registered', listedFiles.length, 'data file variable(s)');
+      } catch (e) {
+        console.warn('[Data] Failed to load data file list:', e);
+      }
+    },
+
+    _formatFileSize(bytes) {
+      if (bytes === 0) return '(unknown size)';
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    },
+
+    // Track in-flight data file loads to prevent duplicate concurrent fetches
+    _dataFileLoadPromises: {},
+
+    async ensureDataFileLoaded(slug) {
+      const entry = this.globalVariables[slug];
+      if (!entry || entry.sourceType !== 'dataFile' || entry.loaded) return entry?.value;
+
+      // Deduplicate concurrent loads for the same slug
+      if (this._dataFileLoadPromises[slug]) return this._dataFileLoadPromises[slug];
+      this._dataFileLoadPromises[slug] = this._doLoadDataFile(slug, entry);
+      try { return await this._dataFileLoadPromises[slug]; }
+      finally { delete this._dataFileLoadPromises[slug]; }
+    },
+
+    async _doLoadDataFile(slug, entry) {
+
+      const fileName = entry.fileName;
+      const ext = fileName.split('.').pop()?.toLowerCase() || '';
+      console.log('[Data] Loading data file:', fileName);
+
+      try {
+        const resp = await fetch('/data/' + fileName);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+
+        let value;
+        if (ext === 'json') {
+          value = await resp.json();
+        } else {
+          const text = await resp.text();
+          if (ext === 'jsonl') {
+            value = text
+              .split('\n')
+              .map(line => line.trim())
+              .filter(Boolean)
+              .map(line => JSON.parse(line));
+          } else if (ext === 'csv' || ext === 'tsv') {
+            const delim = ext === 'tsv' ? '\t' : ',';
+            const parseFn = ext === 'tsv' ? d3.tsvParse : d3.csvParse;
+            // Detect headerless CSV: if all values in the first row are numeric, parse as 2D array
+            const firstLine = text.trim().split('\n')[0] || '';
+            const firstValues = firstLine.split(delim);
+            const isHeaderless = firstValues.length > 0 && firstValues.every(v => v.trim() !== '' && !isNaN(Number(v.trim())));
+            if (isHeaderless) {
+              value = text.trim().split('\n').map(row => row.split(delim).map(v => Number(v.trim())));
+              console.log('[Data] Detected headerless CSV, parsed as 2D array:', value.length, 'rows');
+            } else {
+              value = parseFn(text, d3.autoType);
+            }
+          } else {
+            value = text;
+          }
+        }
+
+        // Update the variable entry in-place (re-read current entry to avoid stale spread)
+        const current = this.globalVariables[slug] || entry;
+        this.globalVariables[slug] = {
+          ...current,
+          value,
+          dataType: this.detectDataType(value),
+          preview: this.generatePreview(value),
+          loaded: true
+        };
+
+        console.log('[Data] Loaded', fileName, '→ @' + slug, this.detectDataType(value));
+        return value;
+      } catch (e) {
+        console.error('[Data] Failed to load', fileName, ':', e);
+        return null;
+      }
+    },
+
+    // Pre-load all data file variables referenced in a cell's code
+    async _preloadDataFileDeps(code) {
+      const refs = [];
+      const refRegex = /@([a-zA-Z_][a-zA-Z0-9_]*)/g;
+      let match;
+      while ((match = refRegex.exec(code)) !== null) {
+        const slug = match[1];
+        const entry = this.globalVariables[slug];
+        if (entry?.sourceType === 'dataFile' && !entry.loaded) {
+          refs.push(slug);
+        }
+      }
+      if (refs.length > 0) {
+        await Promise.all(refs.map(slug => this.ensureDataFileLoaded(slug)));
+      }
+    },
+
+    // ========== Variable System ==========
+
     registerVariable(cell, value) {
       if (value === undefined) return;
 
@@ -6249,13 +6774,13 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
 
       let fn;
       try {
-        fn = new AsyncFunction('Plot', 'htl', 'Inputs', 'celine', 'notebook', wrappedCode);
+        fn = new AsyncFunction('Plot', 'htl', 'Inputs', 'd3', 'celine', 'notebook', wrappedCode);
       } catch (syntaxError) {
         console.error('[runCellInBackground] Syntax error in cell', cell.id);
         throw syntaxError;
       }
 
-      const result = await fn(window.Plot, window.htl, window.Inputs, window.celine, this.getNotebookContext());
+      const result = await fn(window.Plot, window.htl, window.Inputs, window.d3, window.celine, this.getNotebookContext());
 
       // Register as global variable (the important part!)
       // Create a temporary cell-like object with the source notebook info
@@ -6290,7 +6815,7 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       console.log('[registerVariableFromBackground] Registered @' + slug, 'from notebook', sourceNotebookId);
     },
 
-    // Get variables grouped by notebook, current notebook first, then others sorted by name
+    // Get variables grouped by notebook, data files first, then current notebook, then others
     getGroupedVariables() {
       const groups = {};
 
@@ -6298,12 +6823,14 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       for (const [slug, variable] of Object.entries(this.globalVariables)) {
         const notebookId = variable.sourceNotebook;
         if (!groups[notebookId]) {
-          const item = this.items.find(i => i.id === notebookId);
+          const isDataFiles = notebookId === '__data_files__';
+          const item = !isDataFiles ? this.items.find(i => i.id === notebookId) : null;
           groups[notebookId] = {
             notebookId,
-            notebookName: item?.name || 'Unknown',
-            notebookSlug: item?.name?.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase() || 'unknown',
+            notebookName: isDataFiles ? 'Data Files' : (item?.name || 'Unknown'),
+            notebookSlug: isDataFiles ? 'data_files' : (item?.name?.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase() || 'unknown'),
             isCurrent: notebookId === this.activeNotebookId,
+            isDataFiles,
             variables: []
           };
         }
@@ -6315,8 +6842,10 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
         group.variables.sort((a, b) => a.slug.localeCompare(b.slug));
       }
 
-      // Convert to array and sort: current notebook first, then alphabetically by notebook name
+      // Convert to array and sort: data files first, then current notebook, then alphabetically
       const result = Object.values(groups).sort((a, b) => {
+        if (a.isDataFiles && !b.isDataFiles) return -1;
+        if (!a.isDataFiles && b.isDataFiles) return 1;
         if (a.isCurrent && !b.isCurrent) return -1;
         if (!a.isCurrent && b.isCurrent) return 1;
         return a.notebookName.localeCompare(b.notebookName);
@@ -6385,6 +6914,10 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
             : (typeof marked === 'function' ? marked : null);
           if (parser) {
             html = parser(preprocessed);
+            // Sanitize to prevent XSS from AI-generated or user-supplied markdown
+            if (typeof DOMPurify !== 'undefined') {
+              html = DOMPurify.sanitize(html, { ADD_TAGS: ['iframe'], ADD_ATTR: ['target', 'allow', 'allowfullscreen'] });
+            }
           } else {
             html = this.escapeHtml(preprocessed).replace(/\n/g, '<br>');
           }
@@ -6432,6 +6965,34 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
     },
 
     // =========== AI Chat ===========
+    getVariablesSnapshot() {
+      // Serialize actual variable values (not metadata) for AI context
+      const snapshot = {};
+      for (const [key, variable] of Object.entries(this.globalVariables)) {
+        // Skip unloaded data file placeholders
+        if (variable?.loaded === false) continue;
+        const val = variable?.value !== undefined ? variable.value : variable;
+        try {
+          const serialized = JSON.stringify(val);
+          // Truncate large values to keep payload reasonable
+          if (serialized && serialized.length > 2000) {
+            const type = Array.isArray(val) ? `array(${val.length})` : typeof val;
+            const preview = serialized.slice(0, 500);
+            snapshot[key] = { _truncated: true, type, preview, length: serialized.length };
+          } else {
+            snapshot[key] = val;
+          }
+        } catch {
+          snapshot[key] = { _type: typeof val, _unserializable: true };
+        }
+      }
+      return snapshot;
+    },
+
+    saveAiSettings() {
+      localStorage.setItem('eclair-ai-settings', JSON.stringify(this.aiSettings));
+    },
+
     async sendChat() {
       if (!this.chatInput.trim() || this.isGenerating) return;
 
@@ -6447,21 +7008,64 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       this.isGenerating = true;
 
       try {
+        // Build provider settings — only send overrides, not defaults
+        const s = this.aiSettings;
+        const providerSettings = s.provider === 'server' ? undefined : {
+          provider: s.provider,
+          apiKey: s.apiKey || undefined,
+          anthropicModel: s.anthropicModel || undefined,
+          groqModel: s.groqModel || undefined,
+          customBaseUrl: s.provider === 'custom' ? s.customBaseUrl : undefined,
+          model: s.provider === 'custom' ? s.customModel : undefined,
+        };
+
+        // Build conversation history (exclude the message we just pushed)
+        const history = this.chatMessages
+          .filter(m => (m.role === 'user' || m.role === 'assistant') && !m.isError)
+          .slice(0, -1) // exclude the user message we just added
+          .map(m => ({ role: m.role, content: m.historyContent || m.content }));
+
+        // Build data files list from already-loaded globalVariables (no extra fetch)
+        const dataFiles = Object.entries(this.globalVariables)
+          .filter(([, v]) => v?.sourceType === 'dataFile')
+          .map(([slug, v]) => ({ name: v.fileName || slug, size: v.fileSize || 0, ext: (v.fileName || slug).split('.').pop() || '' }));
+
         const response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             message,
-            cells: this.cells
+            history,
+            cells: this.cells.filter(c => c.type === 'code' || c.type === 'python').map(c => ({ id: c.id, type: c.type, content: c.content, name: c.name })),
+            variables: this.getVariablesSnapshot(),
+            dataFiles,
+            pageContent: this.isCurrentItemPage ? this.pageContent : undefined,
+            ...(providerSettings && { providerSettings }),
           })
         });
 
         const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || 'Chat request failed');
+        }
+
+        // Show a summary for template responses, full content for conversational ones
+        let displayContent = data.content;
+        if (data.template) {
+          // Extract any text before the first code block or script tag as a summary
+          const summary = data.content
+            .replace(/<script[\s\S]*?<\/script>/g, '')
+            .replace(/```[\s\S]*?```/g, '')
+            .replace(/<[^>]+>/g, '')
+            .trim();
+          displayContent = summary || "Generated a visualization.";
+        }
 
         this.chatMessages.push({
           id: Date.now(),
           role: 'assistant',
-          content: data.template ? "Here's a visualization for you:" : data.content,
+          content: displayContent,
+          historyContent: data.content,
           template: data.template
         });
 
@@ -6474,7 +7078,8 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
         this.chatMessages.push({
           id: Date.now(),
           role: 'assistant',
-          content: 'Sorry, there was an error: ' + error.message
+          content: 'Sorry, there was an error: ' + error.message,
+          isError: true
         });
       } finally {
         this.isGenerating = false;
@@ -6484,7 +7089,23 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
     insertAICell(template) {
       // Extract code from template
       const codeMatch = template.match(/<script[^>]*>([\s\S]*?)<\/script>/);
-      const code = codeMatch ? codeMatch[1].trim() : template;
+      let code = codeMatch ? codeMatch[1].trim() : template;
+
+      // Unwrap celine.cell() wrapper — notebook cells use the reactive runtime,
+      // so we only need the inner function body that returns a value.
+      const celineWrapMatch = code.match(/^celine\.(?:cell|silent)\s*\(\s*["'][^"']*["']\s*,\s*async\s*\(\s*\)\s*=>\s*\{([\s\S]*)\}\s*\)\s*;?\s*$/);
+      if (celineWrapMatch) {
+        code = celineWrapMatch[1].trim();
+      }
+
+      // Strip import statements — all libraries are already globals in the notebook
+      code = code.replace(/^\s*import\s+[\s\S]*?from\s+["'].*?["']\s*;?\s*$/gm, '').trim();
+
+      // On Page/Slides views, execute code directly and append to the preview
+      if (this.isCurrentItemPage || this.isCurrentItemSlides) {
+        this._insertAICellIntoPreview(code);
+        return;
+      }
 
       const cellId = this.generateCellId();
       console.log('[Notebook] Creating cell from AI:', cellId);
@@ -6505,6 +7126,41 @@ result = {"sum": sum(data), "mean": sum(data)/len(data)}`;
       this.$nextTick(() => {
         this.runCell(cell.id);
       });
+    },
+
+    async _insertAICellIntoPreview(code) {
+      try {
+        // Transform @variable references before execution (same as page/slide script handling)
+        const transformed = this._replaceAtRefs(code, name => 'notebook.' + name);
+        const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
+        const fn = new AsyncFunction('Plot', 'htl', 'Inputs', 'd3', 'celine', 'notebook', 'return (async () => { ' + transformed + ' })()');
+        const result = await fn(window.Plot, window.htl, window.Inputs, window.d3, window.celine, this.getNotebookContext());
+
+        // Find the page preview container and append the result
+        const container = document.querySelector('.page-preview');
+        if (container && result) {
+          const wrapper = document.createElement('div');
+          wrapper.style.cssText = 'margin: 1.5rem 0; padding: 1rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: white;';
+          if (result instanceof Element) {
+            wrapper.appendChild(result);
+          } else {
+            wrapper.textContent = String(result);
+          }
+          container.appendChild(wrapper);
+          console.log('[AI] Inserted result into page preview');
+        } else {
+          console.warn('[AI] No page preview container found or no result returned');
+        }
+      } catch (error) {
+        console.error('[AI] Error executing code in page preview:', error);
+        const container = document.querySelector('.page-preview');
+        if (container) {
+          const errEl = document.createElement('div');
+          errEl.style.cssText = 'margin: 1rem 0; padding: 0.75rem; border: 1px solid #fecaca; border-radius: 0.5rem; background: #fef2f2; color: #991b1b; font-size: 0.875rem;';
+          errEl.textContent = 'Error: ' + error.message;
+          container.appendChild(errEl);
+        }
+      }
     },
 
     // =========== Examples ===========

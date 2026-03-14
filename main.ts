@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import "@std/dotenv/load";
 import { parseArgs } from "@std/cli/parse-args";
 import { resolve, join } from "@std/path";
 import {
@@ -10,14 +9,57 @@ import {
 } from "./src/inference.ts";
 import { FetchCache } from "./src/cache/mod.ts";
 import { TaskQueue } from "./src/queue/mod.ts";
-import { loadConfig } from "./src/config.ts";
+import { loadConfig, type EclairConfig } from "./src/config.ts";
 
-// Parse --root flag for multi-project support
-// See docs/multi-project-architecture.md
-const cliArgs = parseArgs(Deno.args, { string: ["root"], alias: { r: "root" } });
+export type { EclairConfig };
+
+/**
+ * Create an Eclair Hono app instance.
+ * Use this for programmatic embedding; CLI users get this automatically via `import.meta.main`.
+ */
+export async function createApp(options?: { root?: string; port?: number }): Promise<{
+  app: Hono;
+  eclairRoot: string;
+  contentRoot: string;
+  projectConfig: EclairConfig | undefined;
+  port: number;
+}> {
+
+const ALLOWED_DATA_EXTENSIONS = ["json", "jsonl", "csv", "tsv", "txt", "md"];
+const ALLOWED_EXPORT_EXTENSIONS = ["json", "jsonl", "csv", "tsv", "txt", "md"];
+
+function validateDataFilename(filename: string): string | null {
+  const ext = filename.split(".").pop()?.toLowerCase() || "";
+  if (!ALLOWED_DATA_EXTENSIONS.includes(ext) || filename.includes("..") || filename.includes("/") || filename.includes("\\")) {
+    return "Invalid filename or extension. Allowed: " + ALLOWED_DATA_EXTENSIONS.join(", ");
+  }
+  return null;
+}
+
+async function prefetchDataFiles(contentRoot: string): Promise<Record<string, unknown>> {
+  const prefetchedData: Record<string, unknown> = {};
+  const dataDir = join(contentRoot, "data");
+  try {
+    for await (const entry of Deno.readDir(dataDir)) {
+      if (!entry.isFile) continue;
+      const ext = entry.name.split(".").pop()?.toLowerCase();
+      if (!ext || !ALLOWED_EXPORT_EXTENSIONS.includes(ext)) continue;
+      try {
+        const content = await Deno.readTextFile(join(dataDir, entry.name));
+        const key = `/data/${entry.name}`;
+        prefetchedData[key] = ext === "json" ? JSON.parse(content) : content;
+      } catch { /* skip unreadable files */ }
+    }
+    console.log(`[Export] Pre-fetched ${Object.keys(prefetchedData).length} data file(s) from ${dataDir}`);
+  } catch {
+    console.log("[Export] No data/ directory found, skipping prefetch");
+  }
+  return prefetchedData;
+}
+
 const eclairRoot = new URL(".", import.meta.url).pathname;
-const contentRoot = cliArgs.root
-  ? resolve(Deno.cwd(), cliArgs.root) + "/"
+const contentRoot = options?.root
+  ? resolve(Deno.cwd(), options.root) + "/"
   : eclairRoot;
 
 // Load optional project config (eclair.config.ts in content root)
@@ -44,7 +86,7 @@ const taskQueue = new TaskQueue({
 
 console.log("[Cache] Initialized with 50MB max size");
 console.log("[Queue] Initialized with concurrency limits");
-if (cliArgs.root) {
+if (options?.root) {
   console.log(`[Root] Serving content from: ${contentRoot}`);
 }
 
@@ -285,14 +327,14 @@ if 'result' in dir():
 
 // API: Chat endpoint for AI cell generation
 app.post("/api/chat", async (c) => {
-  const { message, cells } = await c.req.json();
+  const { message, history, cells, variables, providerSettings, dataFiles, pageContent } = await c.req.json();
 
   if (!message) {
     return c.json({ error: "Message required" }, 400);
   }
 
   try {
-    const provider = createProvider();
+    const provider = createProvider(providerSettings);
 
     // Build context from existing cells
     let cellContext = "";
@@ -303,10 +345,50 @@ app.post("/api/chat", async (c) => {
         .join("\n\n");
     }
 
+    // Add computed variable values
+    let variableContext = "";
+    if (variables && Object.keys(variables).length > 0) {
+      variableContext = "\n\nComputed @variables (current values):\n" +
+        Object.entries(variables)
+          .map(([name, value]) => `@${name}: ${JSON.stringify(value)}`)
+          .join("\n");
+    }
+
+    // Add available data files
+    let dataContext = "";
+    if (dataFiles && Array.isArray(dataFiles) && dataFiles.length > 0) {
+      dataContext = "\n\nAvailable data files (fetch via /data/filename, or reference as @variable_name):\n" +
+        dataFiles.map((f: { name: string; size: number; ext: string } | string) => {
+          if (typeof f === 'string') return `- /data/${f}`;
+          const slug = f.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9]/g, '_');
+          const kb = (f.size / 1024).toFixed(1);
+          return `- /data/${f.name} (${kb} KB, @${slug})`;
+        }).join("\n");
+    }
+
+    // Add page content for page-type items
+    let pageContext = "";
+    if (pageContent) {
+      pageContext = "\n\nCurrent page HTML content:\n" + (
+        pageContent.length > 5000 ? pageContent.slice(0, 5000) + "\n...(truncated)" : pageContent
+      );
+    }
+
+    // Build messages with conversation history
     const messages: ChatMessage[] = [
-      { role: "system", content: VISUALIZATION_SYSTEM_PROMPT + cellContext },
-      { role: "user", content: message },
+      { role: "system", content: VISUALIZATION_SYSTEM_PROMPT + cellContext + variableContext + dataContext + pageContext },
     ];
+
+    // Include prior conversation history
+    if (history && Array.isArray(history)) {
+      for (const msg of history) {
+        if (msg.role === "user" || msg.role === "assistant") {
+          messages.push({ role: msg.role, content: msg.content });
+        }
+      }
+    }
+
+    messages.push({ role: "user", content: message });
 
     const response = await provider.chat(messages);
     const { template, templateName } = parseTemplateResponse(response.content);
@@ -820,30 +902,7 @@ app.post("/api/export/self-contained", async (c) => {
 
     const deps = await fetchAllDependencies(contentRoot);
 
-    // Prefetch ALL data files from the data/ directory.
-    // This ensures template-literal fetches like fetch(`/data/${symbol}.csv`)
-    // work in the self-contained export, not just regex-detectable ones.
-    let prefetchedData: Record<string, unknown> = {};
-    const dataDir = join(contentRoot, "data");
-    try {
-      for await (const entry of Deno.readDir(dataDir)) {
-        if (!entry.isFile) continue;
-        const ext = entry.name.split(".").pop()?.toLowerCase();
-        if (!ext || !["json", "csv", "tsv", "txt"].includes(ext)) continue;
-        try {
-          const content = await Deno.readTextFile(join(dataDir, entry.name));
-          const key = `/data/${entry.name}`;
-          if (ext === "json") {
-            prefetchedData[key] = JSON.parse(content);
-          } else {
-            prefetchedData[key] = content;
-          }
-        } catch { /* skip unreadable files */ }
-      }
-      console.log(`[Export] Pre-fetched ${Object.keys(prefetchedData).length} data file(s) from ${dataDir}`);
-    } catch {
-      console.log("[Export] No data/ directory found, skipping prefetch");
-    }
+    const prefetchedData = await prefetchDataFiles(contentRoot);
 
     const inlineHead = generateInlineHead(deps, { prefetchedData });
 
@@ -882,25 +941,7 @@ app.post("/api/export/lite-runner", async (c) => {
 
     const deps = await fetchAllDependencies(contentRoot);
 
-    // Prefetch data files
-    let prefetchedData: Record<string, unknown> = {};
-    const dataDir = join(contentRoot, "data");
-    try {
-      for await (const entry of Deno.readDir(dataDir)) {
-        if (!entry.isFile) continue;
-        const ext = entry.name.split(".").pop()?.toLowerCase();
-        if (!ext || !["json", "csv", "tsv", "txt"].includes(ext)) continue;
-        try {
-          const content = await Deno.readTextFile(join(dataDir, entry.name));
-          const key = `/data/${entry.name}`;
-          if (ext === "json") {
-            prefetchedData[key] = JSON.parse(content);
-          } else {
-            prefetchedData[key] = content;
-          }
-        } catch { /* skip */ }
-      }
-    } catch { /* no data dir */ }
+    const prefetchedData = await prefetchDataFiles(contentRoot);
 
     const inlineHead = generateLiteRunnerHead(deps, {
       prefetchedData,
@@ -931,25 +972,7 @@ app.post("/api/export/full-bundle", async (c) => {
 
     const deps = await fetchAllDependencies(contentRoot, { fullBundle: true });
 
-    // Prefetch data files
-    let prefetchedData: Record<string, unknown> = {};
-    const dataDir = join(contentRoot, "data");
-    try {
-      for await (const entry of Deno.readDir(dataDir)) {
-        if (!entry.isFile) continue;
-        const ext = entry.name.split(".").pop()?.toLowerCase();
-        if (!ext || !["json", "csv", "tsv", "txt"].includes(ext)) continue;
-        try {
-          const content = await Deno.readTextFile(join(dataDir, entry.name));
-          const key = `/data/${entry.name}`;
-          if (ext === "json") {
-            prefetchedData[key] = JSON.parse(content);
-          } else {
-            prefetchedData[key] = content;
-          }
-        } catch { /* skip */ }
-      }
-    } catch { /* no data dir */ }
+    const prefetchedData = await prefetchDataFiles(contentRoot);
 
     const inlineHead = generateLiteRunnerHead(deps, {
       prefetchedData,
@@ -1167,27 +1190,74 @@ ${inlineHead}
 }
 
 // Serve data files from /data folder
+// List available data files with metadata
+app.get("/api/data-files", async (c) => {
+  const files: { name: string; size: number; ext: string }[] = [];
+  try {
+    const dataDir = join(contentRoot, "data");
+    const entries: Deno.DirEntry[] = [];
+    for await (const entry of Deno.readDir(dataDir)) {
+      if (entry.isFile) entries.push(entry);
+    }
+    const results = await Promise.all(
+      entries
+        .filter(e => {
+          const ext = e.name.split(".").pop()?.toLowerCase() || "";
+          return ALLOWED_DATA_EXTENSIONS.includes(ext);
+        })
+        .map(async (entry) => {
+          const ext = entry.name.split(".").pop()?.toLowerCase() || "";
+          const stat = await Deno.stat(join(dataDir, entry.name)).catch(() => null);
+          return { name: entry.name, size: stat?.size ?? 0, ext };
+        })
+    );
+    files.push(...results);
+  } catch { /* no data directory */ }
+  return c.json({ files });
+});
+
+// Upload / create a data file
+app.post("/api/data-files", async (c) => {
+  try {
+    const body = await c.req.json();
+    const { filename, content } = body;
+    if (!filename || typeof filename !== "string" || !content || typeof content !== "string") {
+      return c.json({ error: "filename and content are required" }, 400);
+    }
+    const validationError = validateDataFilename(filename);
+    if (validationError) {
+      return c.json({ error: validationError }, 400);
+    }
+    const ext = filename.split(".").pop()?.toLowerCase() || "";
+    const dataDir = join(contentRoot, "data");
+    await Deno.mkdir(dataDir, { recursive: true });
+    await Deno.writeTextFile(join(dataDir, filename), content);
+    const size = new TextEncoder().encode(content).byteLength;
+    return c.json({ success: true, file: { name: filename, size, ext } });
+  } catch (e) {
+    return c.json({ error: String(e) }, 500);
+  }
+});
+
 app.get("/data/:filename", async (c) => {
   const filename = c.req.param("filename");
-  // Security: only allow .json and .csv files, no path traversal
-  const isJson = filename.endsWith(".json");
-  const isCsv = filename.endsWith(".csv");
-  if ((!isJson && !isCsv) || filename.includes("..") || filename.includes("/")) {
+  const validationError = validateDataFilename(filename);
+  if (validationError) {
     return c.json({ error: "Invalid filename" }, 400);
   }
+  const ext = filename.split(".").pop()?.toLowerCase() || "";
 
   try {
     const dataPath = join(contentRoot, "data", filename);
     const content = await Deno.readTextFile(dataPath);
 
-    if (isCsv) {
-      // Return CSV as plain text with appropriate content type
-      return new Response(content, {
-        headers: { "Content-Type": "text/csv" }
-      });
+    if (ext === "json") {
+      return c.json(JSON.parse(content));
     }
 
-    return c.json(JSON.parse(content));
+    // CSV, TSV, TXT — return as plain text
+    const contentType = ext === "csv" ? "text/csv" : ext === "tsv" ? "text/tab-separated-values" : "text/plain";
+    return new Response(content, { headers: { "Content-Type": contentType } });
   } catch (error) {
     console.error("Data file error:", error);
     return c.json({ error: "Data file not found" }, 404);
@@ -1205,12 +1275,17 @@ app.get("/*", async (c) => {
   }
 });
 
-// Start server
-const port = parseInt(Deno.env.get("PORT") || String(projectConfig?.server?.port ?? 8030));
+const port = options?.port
+  ?? parseInt(Deno.env.get("PORT") || String(projectConfig?.server?.port ?? 8030));
 
-if (!Deno.env.get("DENO_DEPLOYMENT_ID") && !Deno.env.get("valtown")) {
+return { app, eclairRoot, contentRoot, projectConfig, port };
+} // end createApp
+
+// CLI entry point — only runs when executed directly (not when imported as a library)
+if (import.meta.main) {
+  await import("@std/dotenv/load");
+  const cliArgs = parseArgs(Deno.args, { string: ["root"], alias: { r: "root" } }) as { root?: string };
+  const { app, port } = await createApp({ root: cliArgs.root });
   console.log(`Eclair running at http://localhost:${port}`);
   Deno.serve({ port }, app.fetch);
 }
-
-export default Deno.env.get("valtown") ? app.fetch : app;

@@ -2509,13 +2509,8 @@ return htl.html\`<div style="font-family: system-ui, sans-serif;">
 // The iconic pulsar visualization from Joy Division's Unknown Pleasures album cover
 // Data: Radio signal from pulsar CP 1919 (first pulsar discovered, 1967)
 
-// Load pulsar data - each row is one rotation period
-const response = await fetch('/data/pulsar.csv');
-const csvText = await response.text();
-
-// Parse CSV - each row contains signal intensity values over time
-const rows = csvText.trim().split('\\n');
-const pulsarRaw = rows.map(row => row.split(',').map(Number));
+// @pulsar gives a 2D array — each row is one rotation period of signal values
+const pulsarRaw = @pulsar;
 
 // Transform to [x, y, z] format for faceted line plot
 // x = time position (scaled to ms), y = signal amplitude, z = rotation number

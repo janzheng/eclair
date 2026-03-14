@@ -363,13 +363,8 @@ Complete analysis with candlesticks, Bollinger Bands, Moving Averages, Volume, M
   <script type="module" class="echo" contenteditable>
 await celineReady;
 celine.cell("pulsar_chart", async () => {
-  // Load pulsar data - each row is one rotation period
-  const response = await fetch('/data/pulsar.csv');
-  const csvText = await response.text();
-
-  // Parse CSV - each row contains signal intensity values over time
-  const rows = csvText.trim().split('\\n');
-  const pulsarRaw = rows.map(row => row.split(',').map(Number));
+  // @pulsar gives a 2D array — each row is one rotation period of signal values
+  const pulsarRaw = @pulsar;
 
   // Transform to [x, y, z] format for faceted line plot
   // x = time position (scaled to ms), y = signal amplitude, z = rotation number
