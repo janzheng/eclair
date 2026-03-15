@@ -31,7 +31,6 @@ import { TaskQueue } from "./src/queue/mod.ts";
 import { loadConfig, type EclairConfig } from "./src/config.ts";
 
 export type { EclairConfig };
-export { CelineModule } from "@celine/celine";
 
 /**
  * Create an Eclair Hono app instance.
