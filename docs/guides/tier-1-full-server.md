@@ -11,33 +11,14 @@ Use the full Eclair server to get interactive notebook editing, AI-assisted visu
 ## Prerequisites
 
 - Deno installed
-- Canonical Eclair repo cloned locally
 
 ## Setup
 
-### 1. Set ECLAIR_PATH
-
-Add to your shell profile (`~/.zshrc`, `~/.bashrc`):
-
-```bash
-export ECLAIR_PATH="$HOME/Desktop/Projects/_deno/design-apps/eclair"
-```
-
-Or set it per-project in `.env`:
-
-```
-ECLAIR_PATH=/absolute/path/to/eclair
-```
-
-**Note**: `$ECLAIR_PATH` must be set in the shell environment (not just `.env`) for `deno task` to expand it. If using `.env`, you'll need to `source .env` first or use full paths in tasks.
-
-### 2. Create project structure
+### 1. Create project structure
 
 ```
 my-project/
 ├── deno.json
-├── .env
-├── .env.example
 ├── eclair.config.ts    (optional)
 ├── notebooks/
 │   └── topic/
@@ -50,28 +31,32 @@ my-project/
 └── export/              (generated)
 ```
 
-### 3. Create deno.json
+### 2. Create deno.json
 
 ```json
 {
+  "imports": {
+    "@yawnxyz/eclair": "jsr:@yawnxyz/eclair@^0.1"
+  },
   "tasks": {
-    "eclair:dev": "deno run -A $ECLAIR_PATH/main.ts --root .",
-    "eclair:export": "deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/",
-    "eclair:export:interactive": "deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --lite-runner --root . -o ./export/"
+    "eclair:dev": "deno run -A jsr:@yawnxyz/eclair --root .",
+    "eclair:export": "deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --self-contained --root . -o ./export/",
+    "eclair:export:interactive": "deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --lite-runner --root . -o ./export/"
   }
 }
 ```
 
-### 4. Add .env.example (commit this)
+### 3. Add .env.example (commit this)
 
 ```
-ECLAIR_PATH=/absolute/path/to/eclair
 ANTHROPIC_API_KEY=sk-...   # optional, for AI chat
 ```
 
-### 5. (Optional) Add eclair.config.ts
+### 4. (Optional) Add eclair.config.ts
 
 ```typescript
+import type { EclairConfig } from "@yawnxyz/eclair/config";
+
 export default {
   project: "my-project-name",
   data: {
@@ -83,12 +68,12 @@ export default {
     requireDataBackedCharts: true,
     exportSmokeTest: true,
   },
-};
+} satisfies EclairConfig;
 ```
 
 This config is loaded by Eclair at startup and exposed via `/api/config`. The `notebookPolicy` fields are informational — they guide agent skills but aren't enforced by the server.
 
-### 6. Create a notebook
+### 5. Create a notebook
 
 Create `notebooks/topic/_folder.json`:
 ```json
@@ -118,7 +103,7 @@ Create `notebooks/topic/analysis.notebook.json`:
 }
 ```
 
-### 7. Run
+### 6. Run
 
 ```bash
 deno task eclair:dev
@@ -127,26 +112,19 @@ deno task eclair:dev
 
 ## How --root works
 
-Eclair always serves its own frontend (HTML, JS, CSS, examples) from its install directory. When `--root` is provided, notebook and data content comes from the project directory instead:
+Eclair always serves its own frontend (HTML, JS, CSS, examples) from its package directory. When `--root` is provided, notebook and data content comes from the project directory instead:
 
 | Path | Source |
 |------|--------|
-| `frontend/index.html` | Eclair's directory |
-| `examples/` | Eclair's directory |
+| `frontend/index.html` | Eclair package |
+| `examples/` | Eclair package |
 | `notebooks/` | `--root` directory |
 | `data/` | `--root` directory |
 
 ## Updating
 
-When Eclair gets new features:
-
-```bash
-cd $ECLAIR_PATH
-git pull
-```
-
-Your project automatically uses the updated Eclair on next `deno task eclair:dev`.
+Eclair updates automatically when you bump the version in `deno.json` or use `@^0.1` (picks up patch releases).
 
 ## Templates
 
-Copy from `$ECLAIR_PATH/templates/tier-1-full-server/` for a ready-to-use starter.
+See `templates/tier-1-full-server/` in the [Eclair repo](https://github.com/janzheng/eclair) for a ready-to-use starter.

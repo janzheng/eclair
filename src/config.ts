@@ -1,13 +1,23 @@
 /**
  * Optional project configuration for Eclair.
- * Consumer repos can create an eclair.config.ts at their project root
- * to declare project metadata, data paths, and notebook policies.
  *
+ * Consumer repos can create an `eclair.config.ts` at their project root
+ * to declare project metadata, data paths, and notebook policies.
  * Config is always optional — Eclair works without it.
+ *
+ * @example
+ * ```ts
+ * // eclair.config.ts
+ * import type { EclairConfig } from "@yawnxyz/eclair/config";
+ * export default { project: "My Project" } satisfies EclairConfig;
+ * ```
+ *
+ * @module
  */
 
 import { join } from "@std/path";
 
+/** Project-level configuration consumed by the Eclair server and agent skills. */
 export interface EclairConfig {
   /** Project display name */
   project: string;

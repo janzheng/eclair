@@ -1,17 +1,11 @@
 # Migrating from a Full Eclair Copy
 
-If your project has a complete copy of Eclair (e.g., an `eclair/` directory containing the full app), follow these steps to switch to the `--root` pattern.
+If your project has a complete copy of Eclair (e.g., an `eclair/` directory containing the full app), follow these steps to switch to the JSR package.
 
 ## Before you start
 
-1. Ensure you have the canonical Eclair repo:
-   ```bash
-   ls $ECLAIR_PATH/main.ts  # should exist
-   ```
-2. Verify Eclair works:
-   ```bash
-   cd $ECLAIR_PATH && deno task dev
-   ```
+1. Ensure Deno is installed
+2. Verify `deno run -A jsr:@yawnxyz/eclair --help` works
 
 ## Step 1: Identify your project content
 
@@ -41,21 +35,27 @@ cp eclair/data/your-project-data.json data/
 
 ## Step 3: Update deno.json
 
-Replace Eclair copy tasks:
+Replace Eclair copy tasks with JSR imports:
 
 ```diff
 - "eclair": "cd eclair && deno task dev"
-+ "eclair:dev": "deno run -A $ECLAIR_PATH/main.ts --root .",
-+ "eclair:export": "deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/"
++ "eclair:dev": "deno run -A jsr:@yawnxyz/eclair --root .",
++ "eclair:export": "deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --self-contained --root . -o ./export/"
 ```
 
-## Step 4: Add .env
+Add the import:
 
-```
-ECLAIR_PATH=/absolute/path/to/eclair
+```json
+{
+  "imports": {
+    "@yawnxyz/eclair": "jsr:@yawnxyz/eclair@^0.1"
+  }
+}
 ```
 
-Update `.env.example` to document this for collaborators.
+## Step 4: Remove .env ECLAIR_PATH
+
+The `ECLAIR_PATH` environment variable is no longer needed. Remove it from `.env` and `.env.example`.
 
 ## Step 5: Verify
 
@@ -90,13 +90,12 @@ deno task eclair:dev
 ## Step 7: (Optional) Add config and skill
 
 ```bash
-# Copy project config template
-cp $ECLAIR_PATH/templates/tier-1-full-server/eclair.config.ts .
-# Edit with your project name and data paths
+# Create eclair.config.ts at project root
+# See https://github.com/janzheng/eclair/blob/main/templates/tier-1-full-server/eclair.config.ts
 
 # Copy agent skill template
 mkdir -p skills/eclair
-cp $ECLAIR_PATH/templates/skill/SKILL.md skills/eclair/
+# Download SKILL.md from https://github.com/janzheng/eclair/blob/main/templates/skill/SKILL.md
 ```
 
 ## Troubleshooting
@@ -106,4 +105,3 @@ cp $ECLAIR_PATH/templates/skill/SKILL.md skills/eclair/
 | "Notebooks directory not found" | Ensure `notebooks/` exists at project root |
 | "Data file not found" / empty charts | Check that data files are in `data/` and filenames match `fetch('/data/...')` calls in notebooks |
 | Port conflict | Set `PORT=8031` in `.env` or shell |
-| `$ECLAIR_PATH` not expanding in deno tasks | Set it in shell profile, not just `.env` |

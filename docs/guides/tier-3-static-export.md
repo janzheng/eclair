@@ -23,27 +23,20 @@ Export all notebooks in a project:
 
 ```bash
 # Read-only self-contained HTML
-deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/
+deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --self-contained --root . -o ./export/
 
 # Interactive with editors (CodeMirror from CDN)
-deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --lite-runner --root . -o ./export/
+deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --lite-runner --root . -o ./export/
 
 # Fully offline interactive (CodeMirror bundled)
-deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --full-bundle --root . -o ./export/
-```
-
-Export from the Eclair repo itself:
-
-```bash
-cd $ECLAIR_PATH
-deno task export:html
+deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --full-bundle --root . -o ./export/
 ```
 
 Export a single notebook:
 
 ```bash
-deno run -A $ECLAIR_PATH/cli/export.ts -i notebooks/topic/analysis.notebook.json --all -o ./images/ -f png
-deno run -A $ECLAIR_PATH/cli/export.ts -i notebooks/topic/analysis.notebook.json -o ./export/analysis.pdf -f pdf
+deno run -A jsr:@yawnxyz/eclair/export -i notebooks/topic/analysis.notebook.json --all -o ./images/ -f png
+deno run -A jsr:@yawnxyz/eclair/export -i notebooks/topic/analysis.notebook.json -o ./export/analysis.pdf -f pdf
 ```
 
 ## What gets generated
@@ -85,4 +78,4 @@ After modifying notebooks or data, re-run the export command to regenerate HTML 
 
 ## Templates
 
-See `templates/tier-3-static-export/` for a convenience wrapper script.
+See `templates/tier-3-static-export/` in the [Eclair repo](https://github.com/janzheng/eclair) for a convenience wrapper script.

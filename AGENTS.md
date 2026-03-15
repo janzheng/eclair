@@ -75,13 +75,15 @@ deno run -A cli/export.ts --all-notebooks --full-bundle --root /path -o ./export
 ## Multi-project adoption
 
 Three tiers for using Eclair in other projects — see `docs/guides/README.md`:
-1. **Full server**: `$ECLAIR_PATH/main.ts --root .` — interactive notebooks
+1. **Full server**: `deno run -A jsr:@yawnxyz/eclair --root .` — interactive notebooks
 2. **Runtime only**: Import `@celine/celine` from JSR — embed charts in your own app
-3. **Static export**: Generate self-contained HTML via CLI
+3. **Static export**: `deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --self-contained --root . -o ./export/`
+
+Published on JSR as `@yawnxyz/eclair`. Source: https://github.com/janzheng/eclair
 
 See also: `docs/multi-project-architecture.md`, `templates/`
 
 ## Templates and skills
 
 - `templates/` — Starter files for each adoption tier, plus an agent skill template
-- `templates/skill/SKILL.md` — Agent skill for working with Eclair notebooks (copy into consumer projects)
+- `templates/skill/SKILL.md` — Agent skill for working with Eclair notebooks (download from GitHub repo or copy from templates/)

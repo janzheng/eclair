@@ -5,9 +5,6 @@ Generate self-contained HTML files from Eclair notebooks.
 ## Quick start
 
 ```bash
-# Set ECLAIR_PATH
-export ECLAIR_PATH=/path/to/eclair
-
 # Make executable
 chmod +x export.sh
 
@@ -25,7 +22,7 @@ Output goes to `./export/`. Open `export/index.html` in a browser.
 
 ## Requirements
 
-- `ECLAIR_PATH` set to canonical Eclair directory
+- Deno installed
 - Notebooks in `./notebooks/` (standard `.notebook.json` format)
 - Data files in `./data/` (referenced by notebook cells via `fetch('/data/...')`)
 

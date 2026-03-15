@@ -1,0 +1,27 @@
+{
+  "name": "Hello Eclair",
+  "order": 1,
+  "autoRun": true,
+  "cells": [
+    {
+      "id": "intro",
+      "type": "markdown",
+      "content": "# Hello from Eclair\n\nThis notebook was loaded from a consumer project using `jsr:@yawnxyz/eclair`.",
+      "order": 0
+    },
+    {
+      "id": "bar-chart",
+      "type": "code",
+      "content": "Plot.barY([{x: \"A\", y: 3}, {x: \"B\", y: 7}, {x: \"C\", y: 2}, {x: \"D\", y: 5}], {x: \"x\", y: \"y\", fill: \"steelblue\"}).plot({marginLeft: 40})",
+      "order": 1,
+      "description": "A simple bar chart using Observable Plot"
+    },
+    {
+      "id": "dot-plot",
+      "type": "code",
+      "content": "Plot.dot(d3.range(100).map(i => ({x: Math.random(), y: Math.random(), r: Math.random()})), {x: \"x\", y: \"y\", r: \"r\", fill: \"purple\", opacity: 0.5}).plot()",
+      "order": 2,
+      "description": "Random scatter plot with D3-generated data"
+    }
+  ]
+}

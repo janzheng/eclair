@@ -1,3 +1,22 @@
+/**
+ * Eclair — interactive notebook server for data visualization.
+ *
+ * Run as a CLI server or import `createApp` for programmatic embedding.
+ *
+ * @example CLI usage
+ * ```sh
+ * deno run -A jsr:@yawnxyz/eclair --root ./my-project
+ * ```
+ *
+ * @example Programmatic usage
+ * ```ts
+ * import { createApp } from "@yawnxyz/eclair";
+ * const { app, port } = await createApp({ root: "./my-project" });
+ * Deno.serve({ port }, app.fetch);
+ * ```
+ *
+ * @module
+ */
 import { Hono } from "hono";
 import { parseArgs } from "@std/cli/parse-args";
 import { resolve, join } from "@std/path";
@@ -90,8 +109,20 @@ if (options?.root) {
   console.log(`[Root] Serving content from: ${contentRoot}`);
 }
 
-// Path to pre-built frontend HTML (always from Eclair's own directory)
-const indexHtmlPath = join(eclairRoot, "frontend/index.html");
+// Pre-load frontend HTML at startup.
+// Uses URL-based fetch so it works both locally (file://) and from JSR (https://).
+const indexHtmlUrl = new URL("frontend/index.html", import.meta.url);
+let indexHtmlContent = "";
+try {
+  const resp = await fetch(indexHtmlUrl);
+  if (resp.ok) {
+    indexHtmlContent = await resp.text();
+  } else {
+    console.warn(`[Frontend] Could not load frontend/index.html (${resp.status})`);
+  }
+} catch (error) {
+  console.warn("[Frontend] Could not load frontend/index.html:", error);
+}
 
 // API: Fetch proxy - allows browser to fetch any URL without CORS issues
 // Now with caching and in-flight deduplication
@@ -1343,13 +1374,10 @@ app.get("/*", async (c) => {
     return c.json({ error: "Not found" }, 404);
   }
 
-  try {
-    const indexHtml = await Deno.readTextFile(indexHtmlPath);
-    return c.html(indexHtml);
-  } catch (error) {
-    console.error("Failed to read frontend/index.html:", error);
+  if (!indexHtmlContent) {
     return c.text("Frontend build missing. Run: deno task build:html", 500);
   }
+  return c.html(indexHtmlContent);
 });
 
 const port = options?.port
