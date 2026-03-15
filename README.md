@@ -193,7 +193,7 @@ Use Eclair in your own projects at three levels:
 Run Eclair's server pointing at your project directory:
 
 ```bash
-deno run -A $ECLAIR_PATH/main.ts --root .
+deno run -A jsr:@yawnxyz/eclair --root .
 ```
 
 Your project provides `notebooks/` and `data/`; Eclair provides the UI, runtime, and AI chat.
@@ -213,7 +213,7 @@ Import the Celine runtime directly from JSR to embed charts in your own app:
 Generate self-contained HTML files from notebooks — no server needed to view:
 
 ```bash
-deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/
+deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --self-contained --root . -o ./export/
 ```
 
 See `templates/` for starter projects at each tier.
@@ -312,26 +312,25 @@ deno check main.ts         # Type check
 | `CUSTOM_BASE_URL` | — | Base URL for custom provider |
 | `CUSTOM_MODEL` | `gpt-4o` | Model name for custom provider |
 | `PORT` | `8030` | Server port |
-| `ECLAIR_PATH` | — | Path to Eclair install (for `--root` projects) |
 
 ## Templates & Agent Skills
 
 The `templates/` directory contains starter files for each adoption tier:
 
+Templates are available in the `templates/` directory or from the GitHub repo:
+
 ```bash
-cp -r $ECLAIR_PATH/templates/tier-1-full-server/* .    # Full server project
-cp -r $ECLAIR_PATH/templates/tier-2-runtime-only/ ./    # Chart embedding example
-cp $ECLAIR_PATH/templates/tier-3-static-export/export.sh ./  # Export script
+# Download templates from GitHub
+# https://github.com/janzheng/eclair/tree/main/templates
 ```
 
 An agent skill template is also included for projects that use AI coding assistants (Claude Code, etc.):
 
 ```bash
+# Copy the skill into your project
 mkdir -p skills/eclair
-cp $ECLAIR_PATH/templates/skill/SKILL.md skills/eclair/
+# Download SKILL.md from https://github.com/janzheng/eclair/tree/main/templates/skill
 ```
-
-The skill teaches agents how to edit notebooks, validate data references, and run exports for the correct tier.
 
 ### Installing the Eclair Skill for Claude Code
 
@@ -340,9 +339,7 @@ To give Claude Code knowledge of Eclair's notebook format and APIs, install the 
 ```bash
 # From your project directory
 mkdir -p .claude/skills/eclair
-cp $ECLAIR_PATH/templates/skill/SKILL.md .claude/skills/eclair/SKILL.md
+# Download SKILL.md from https://github.com/janzheng/eclair/blob/main/templates/skill/SKILL.md
 ```
 
 Once installed, Claude Code will automatically use the skill when working with `.notebook.json` files, data references, and export commands.
-
-<!-- TODO: Update templates and skill to use JSR imports (@celine/eclair) instead of $ECLAIR_PATH file references once published to JSR -->

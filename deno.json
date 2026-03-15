@@ -1,6 +1,6 @@
 {
   "name": "@yawnxyz/eclair",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "exports": {
     ".": "./main.ts",
     "./export": "./cli/export.ts",
@@ -24,6 +24,7 @@
     "publish:jsr": "deno task build:html && deno publish"
   },
   "imports": {
+    "@celine/celine": "jsr:@celine/celine@^4.1.0",
     "hono": "npm:hono@^3.11.7",
     "@std/dotenv": "jsr:@std/dotenv@^0.225.0",
     "@std/cli": "jsr:@std/cli@^1.0.0",

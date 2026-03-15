@@ -1,3 +1,22 @@
+/**
+ * Eclair — interactive notebook server for data visualization.
+ *
+ * Run as a CLI server or import `createApp` for programmatic embedding.
+ *
+ * @example CLI usage
+ * ```sh
+ * deno run -A jsr:@yawnxyz/eclair --root ./my-project
+ * ```
+ *
+ * @example Programmatic usage
+ * ```ts
+ * import { createApp } from "@yawnxyz/eclair";
+ * const { app, port } = await createApp({ root: "./my-project" });
+ * Deno.serve({ port }, app.fetch);
+ * ```
+ *
+ * @module
+ */
 import { Hono } from "hono";
 import { parseArgs } from "@std/cli/parse-args";
 import { resolve, join } from "@std/path";
@@ -12,6 +31,7 @@ import { TaskQueue } from "./src/queue/mod.ts";
 import { loadConfig, type EclairConfig } from "./src/config.ts";
 
 export type { EclairConfig };
+export { CelineModule } from "@celine/celine";
 
 /**
  * Create an Eclair Hono app instance.

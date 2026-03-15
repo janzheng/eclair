@@ -1,12 +1,20 @@
 #!/usr/bin/env -S deno run -A
 /**
- * CLI tool for exporting Eclair cells and notebooks as images/PDFs
+ * Export Eclair notebooks as self-contained HTML, images, or PDFs.
  *
- * Usage:
- *   deno task export --input notebook.json --output ./images/ --format png --all
- *   deno task export --input notebook.json --cell cell-1 --output cell.png
- *   deno task export --input notebook.json --output notebook.pdf --format pdf
- *   deno task export --page mypage.html --page-name "Report" -o report.pdf
+ * Use as a CLI or import individual functions for programmatic export.
+ *
+ * @example CLI usage
+ * ```sh
+ * deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --self-contained --root . -o ./export/
+ * ```
+ *
+ * @example Programmatic usage
+ * ```ts
+ * import { generateSelfContainedHtml } from "@yawnxyz/eclair/export";
+ * ```
+ *
+ * @module
  */
 
 import { parseArgs } from "@std/cli/parse-args";
@@ -18,10 +26,13 @@ async function getExportModule() {
   return await import("../src/export/mod.ts");
 }
 
-// NotebookExport type definition (matches the export module's type)
+/** Shape of a notebook for export — name, cells, and optional global variables. */
 export interface NotebookExport {
+  /** Display name of the notebook. */
   name: string;
+  /** Cross-notebook shared variables (keyed by `@variable_name`). */
   globalVariables?: Record<string, unknown>;
+  /** Ordered array of notebook cells. */
   cells: Array<{
     id: string;
     type: 'markdown' | 'code' | 'python';

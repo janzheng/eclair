@@ -56,7 +56,7 @@ deno task eclair:dev
 deno task eclair:export
 
 # Export one notebook to images
-deno run -A $ECLAIR_PATH/cli/export.ts -i notebooks/<topic>/<name>.notebook.json --all -o .context/renders/ --no-title --no-caption
+deno run -A jsr:@yawnxyz/eclair/export -i notebooks/<topic>/<name>.notebook.json --all -o .context/renders/ --no-title --no-caption
 ```
 
 ### Tier 2 (Runtime Only) projects
@@ -72,7 +72,7 @@ deno run -A $ECLAIR_PATH/cli/export.ts -i notebooks/<topic>/<name>.notebook.json
 ./export.sh
 
 # Or manually
-deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/
+deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --self-contained --root . -o ./export/
 ```
 
 ## Notebook format reference

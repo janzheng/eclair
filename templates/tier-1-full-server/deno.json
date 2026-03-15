@@ -1,8 +1,11 @@
 {
+  "imports": {
+    "@yawnxyz/eclair": "jsr:@yawnxyz/eclair@^0.1"
+  },
   "tasks": {
-    "eclair:dev": "deno run -A $ECLAIR_PATH/main.ts --root .",
-    "eclair:export": "deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --self-contained --root . -o ./export/",
-    "eclair:export:interactive": "deno run -A $ECLAIR_PATH/cli/export.ts --all-notebooks --lite-runner --root . -o ./export/",
-    "eclair:export:pdf": "deno run -A $ECLAIR_PATH/cli/export.ts -i notebooks/NOTEBOOK.notebook.json -o ./export/NOTEBOOK.pdf -f pdf"
+    "eclair:dev": "deno run -A jsr:@yawnxyz/eclair --root .",
+    "eclair:export": "deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --self-contained --root . -o ./export/",
+    "eclair:export:interactive": "deno run -A jsr:@yawnxyz/eclair/export --all-notebooks --lite-runner --root . -o ./export/",
+    "eclair:export:pdf": "deno run -A jsr:@yawnxyz/eclair/export -i notebooks/NOTEBOOK.notebook.json -o ./export/NOTEBOOK.pdf -f pdf"
   }
 }
